@@ -80,13 +80,17 @@ static double signalToThumpDb (double over)
 
 int main()
 {
-    std::printf ("curva estatica (1 kHz, modo dual):\n");
+    // figura 4 do manual (IB-24735-2): verge em -24,4 dBm de entrada / 29,35 dBm de saida;
+    // pontos lidos do grafico, em dB acima do verge -> subida da saida (dB)
+    const double fig4[][2] = { { 0.4, 0.20 }, { 2.4, 0.40 }, { 4.4, 0.60 }, { 8.4, 0.95 }, { 12.4, 1.30 },
+                               { 16.4, 1.65 }, { 20.4, 2.10 }, { 24.4, 2.45 } };
+    std::printf ("curva estatica (1 kHz, modo dual) x figura 4 do manual:\n");
     double o0 = 0, gr, thd;
-    for (double over : { -5.0, 0.0, 2.0, 5.0, 10.0, 15.0, 20.0, 25.0 })
+    steady (0.0, o0, gr, thd);
+    for (auto& pt : fig4)
     {
-        double o; steady (over, o, gr, thd);
-        if (over == 0.0) o0 = o;
-        std::printf ("  in %+5.1f dB  out %+6.2f dB  GR %5.2f dB  THD %.2f %%\n", over, o, gr, thd);
+        double o; steady (pt[0], o, gr, thd);
+        std::printf ("  in %+5.1f dB  out %+5.2f dB (manual %+5.2f)  GR %5.2f dB  THD %.2f %%\n", pt[0], o - o0, pt[1], gr, thd);
     }
     double o20; steady (20.0, o20, gr, thd);
     std::printf ("=> 20 dB acima do verge: saida sobe %.2f dB (BA-6A: 2 dB)\n", o20 - o0);

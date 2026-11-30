@@ -58,7 +58,7 @@ int main()
     { double o = run (2, 48000.0, 0.0f, 0.0f, -30.0f, 3.0, gr, lat);  std::printf ("abaixo do verge (-30 dBFS): out %.2f dBFS (esperado ~ -30.0), GR %.2f\n", o, gr); }
     { double o = run (2, 48000.0, 15.0f, 0.0f, -12.0f, 12.0, gr, lat, 2); std::printf ("modo BA-5A: out %.2f dBFS, GR %.2f dB\n", o, gr); }
     { double o = run (2, 48000.0, 0.0f, 100.0f, -12.0f, 6.0, gr, lat, 1); std::printf ("sat 100 %% no verge (in 0, sig -12): out %.2f dBFS, GR %.2f dB\n", o, gr); }
-    { double o = run (2, 48000.0, 15.0f, 0.0f, -12.0f, 12.0, gr, lat, 1, 6.0f); std::printf ("output +6 dB: out %.2f dBFS (esperado ~ -3.95)\n", o); }
+    { double o = run (2, 48000.0, 15.0f, 0.0f, -12.0f, 12.0, gr, lat, 1, 6.0f); std::printf ("output +6 dB: out %.2f dBFS (esperado ~ -4.3)\n", o); }
     { double o = run (2, 48000.0, 15.0f, 0.0f, -12.0f, 12.0, gr, lat, 1, 0.0f, 1, 0); std::printf ("BIG push-pull: out %.2f dBFS, GR %.2f dB\n", o, gr); }
     { double o = run (2, 48000.0, 15.0f, 0.0f, -12.0f, 12.0, gr, lat, 1, 0.0f, 1, 1); std::printf ("BIG single-ended: out %.2f dBFS, GR %.2f dB\n", o, gr); }
     { double o = run (2, 48000.0, 15.0f, 0.0f, -12.0f, 12.0, gr, lat, 1, 0.0f, 1, 1, 1); std::printf ("BIG single-ended + HOT: out %.2f dBFS, GR %.2f dB\n", o, gr); }

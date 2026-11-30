@@ -8,22 +8,22 @@ Modelo "folha em branco" inspirado no RCA BA-6A: amplificadores, transformadores
 ## O que está modelado
 | Parte | Modelo |
 |---|---|
-| Célula de ganho | par **push-pull de 6SK7** (remote cutoff, o primo sem top-cap da 6K7). Ip(Vg1) = soma de 9 seções Child-Langmuir com cortes diferentes (grid de passo variável), pré-tabelada em Hermite. Âncoras do datasheet: Ip(−3 V)=9,2 mA, gm(−3 V)=2,0 mS, gm(−35 V)≈10 µS |
+| Célula de ganho | par **push-pull de 6SK7** (remote cutoff, o primo sem top-cap da 6K7). Ip(Vg1) = soma de 9 seções Child-Langmuir com cortes diferentes (grid de passo variável), pré-tabelada em Hermite. Âncoras do datasheet: Ip(−3 V)=9,2 mA, gm(−3 V)=2,0 mS, gm(−35 V)≈10 µS. **Ponto de operação do BA-6A** (manual RCA IB-24735-2): tela 103 V, catodo 5,15 V. Bias de catodo compartilhado (Rk calculado = 351 Ω; esquema: R12 240 Ω + 16 Ω + pot BAL A 100 Ω) com o AGC entrando pelo center-tap do T1, então o catodo desce quando o AGC sobe (degeneração de modo comum). A tela é alimentada por resistência em série, então sobe quando a corrente cai; as correntes escalam com (Vg2/100)^1,5 |
 | Descasamento | as duas válvulas não são idênticas (BA-6A não exige seleção): descasamento leve (`kTubeMismatch = 0,3`: +0,75 % de emissão e 36 mV de corte), calibrado pela folha do BA-6A: relação sinal/thump 21 dB mínimo / 26 dB típico com válvulas não selecionadas (medido: 28,1 dB a +5 dB e 23,7 dB a +10 dB acima do verge). Gera H2 residual e o "thump" quando o AGC muda. `cfg::kTubeMismatch = 0` deixa o par perfeito |
-| Detector | 6H6 em onda completa, linkado L/R, com **tensão de delay** e lei `i = K·v^1,5`; olha a **saída** (laço realimentado, como o BA-6A) |
+| Detector | 6H6 em onda completa, linkado L/R, catodos polarizados a **66 V** (delay, tabela de tensões do manual), sinal tirado das placas das 6V6 (saída, laço realimentado). BA-6A: carga resistiva pelos 10 kΩ de R55/R56 em C1 0,1 µF; BA-5A: lei `i = K·v^1,5` |
 | Tempos | chave de 3 modos (abaixo), sobre a mesma rede RC de 2 nós: C1 rápido (+R1) e C2 lento acoplado por R2 (opcionalmente com descarga própria R3) |
 | Sem controles | sem attack, release, ratio, threshold nem NFB |
 
 ## Modos de constante de tempo (ordem da chave)
 | | **RCA BA-6A single** | **RCA BA-6A dual** | **GE BA-5A auto** |
 |---|---|---|---|
-| Attack | 0,6 ms (+10 dB) | 0,6 ms (+10 dB) | < 150 µs (~130 µs a +10 dB) |
-| Release, pico curto | 0,33 s (1/e) | 0,33 s (1/e) | 63 % em 0,3 s (manual: 0,2–0,4 s) |
-| Release, sustentado | 0,33 s (igual) | 2 s (1/e) | ~40 % em 0,3 s, 90 % em ~7 s |
+| Attack | 10 kΩ × 0,1 µF = 1 ms (catálogo: 0,6 ms) | igual | < 150 µs (~130 µs a +10 dB) |
+| Release, pico curto | 0,33 s (R11 3,3 MΩ × C1) | ~0,17 s (C1 descarrega por R11 e por R37 no C18 vazio) | 63 % em 0,3 s (manual: 0,2–0,4 s) |
+| Release, sustentado | 0,33 s (igual) | C18 0,27 µF por R37 + R11 (~1,8 s; catálogo 2 s); medido 63 % em 0,83 s, 90 % em 3,3 s | ~40 % em 0,3 s, 90 % em ~7 s |
 | Natureza | um único RC | dois estados fixos (rápido / lento) | contínuo, depende do programa |
 
 * **Single** = só o RC rápido do BA-6A (`kBa6aSingle`): o release não depende da duração do pico (medido: 63 % em 0,334 s com burst de 20 ms, 0,5 s ou 2 s).
-* **Dual** (`kBa6aDual`): release rápido para picos curtos e 2 s em picos sustentados; o "attack lento 0,9 s" é a constante de carga do C2.
+* **Dual** (`kBa6aDual`): valores reais do esquema, R37 3,3 MΩ em série com C18 0,27 µF em paralelo com C1. O "attack lento 0,9 s" do catálogo é R37 × C18.
 * **BA-5A** (`kBa5aAuto`): o manual não dá o tempo de carga do componente lento nem o ponto exato onde a recuperação desacelera; o ajuste reproduz os três números do manual e deixa o resto sair da rede (carga do lento ≈ 2,8 s). O BA-5A original **não é vari-mu** (é limitador por realimentação variável com atraso na entrada); aqui só os tempos são dele, a célula continua sendo a 6SK7.
 
 ## Controles
@@ -44,17 +44,22 @@ Modelo "folha em branco" inspirado no RCA BA-6A: amplificadores, transformadores
 Processa a 2× (FIR fase linear, latência informada ao host). Estéreo linkado ou mono.
 
 ## Medições (1 kHz)
-* Calibração contra a folha do RCA BA-6A (`test/ba6a_spec_test.cpp`):
+* Calibração contra o manual do RCA BA-6A (`test/ba6a_spec_test.cpp`). Curva estática x figura 4 do manual (dB acima do verge → subida da saída):
+
+  | entrada | +2,4 | +4,4 | +8,4 | +12,4 | +16,4 | +20,4 | +24,4 |
+  |---|---|---|---|---|---|---|---|
+  | manual (fig. 4) | +0,40 | +0,60 | +0,95 | +1,30 | +1,65 | +2,10 | +2,45 |
+  | modelo | +0,32 | +0,56 | +1,01 | +1,41 | +1,77 | +2,05 | +2,39 |
 
   | | BA-6A (folha) | modelo |
   |---|---|---|
-  | 20 dB acima do verge | saída sobe 2 dB | 2,06 dB |
-  | THD com 10 dB de GR | < 0,75 % | 0,33 % |
-  | THD com 15 dB de GR | < 1,0 % | 0,86 % |
-  | Sinal/thump (+5 / +10 dB) | 21 dB mín., 26 dB típico | 28,1 / 23,7 dB |
+  | 20 dB acima do verge | saída sobe 2 dB (fig. 4: 1,9 dB) | 2,01 dB |
+  | THD com 10 dB de GR | < 0,75 % | 0,21 % |
+  | THD com 15 dB de GR | < 1,0 % | 0,49 % |
+  | Sinal/thump (+5 / +10 dB) | 21 dB mín., 26 dB típico | 28,1 / 24,0 dB |
   | gm da 6SK7 em −35 V | 10 µS | 9,9 µS |
 
-  Delay do 6H6 em 40 V (antes 30 V, que dava 2,5 dB de subida), K do diodo reescalado para manter o attack.
+  Valores tirados direto do esquema/tabela de tensões: catodo 5,15 V, tela 103 V, delay 66 V, 10 kΩ / 0,1 µF / 3,3 MΩ / 0,27 µF. O único valor ajustado pela curva é o Thevenin da alimentação de tela (128 V), que o esquema não deixa ler com certeza. Sem o efeito de tela a subida em +20 dB seria 1,6 dB.
 * Grid Drive (`test/sat_test.cpp`, modo dual): THD no verge 0,03 % / 0,18 % / 0,49 % com 0 / 50 / 100 %; a +10 dB acima do verge 0,27 % / 1,7 % / 10 % (quase tudo 3ª harmônica).
 * PREAMP (`test/big_test.cpp`, excursão base 1,0 V, no verge): push-pull 1,2 % THD, single-ended 3,0 % (H2 dominante). Com HOT: push-pull 3,5 % (H3), single-ended 4,7 % (H2 3,4 % + H3 3,2 %).
 * Modos de tempo (`test/mode_test.cpp`), BAL-LIM (`test/bal_test.cpp`) e processador completo (`test/proc_test.cpp`).
