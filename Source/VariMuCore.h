@@ -69,8 +69,9 @@ namespace cfg
     //   O manual nao da o tempo de carga do componente lento; sai do ajuste (~2,8 s).
     constexpr TimeSet kBa5aAuto { VM_DIODE_K_5A, 0.5085606, 0.6762242, 0.1774139, 4.6797499 };
 
-    // DC block (acoplamento por capacitor/trafo ideal, corner bem baixo)
-    constexpr double kDcBlockHz      = 5.0;
+    // DC block (acoplamento por capacitor/trafo ideal). 1 Hz: -0,01 dB em 20 Hz (resposta plana na banda
+    // de audio); com 5 Hz caia -0,27 dB em 20 Hz (-0,53 dB com o PREAMP, que tem um segundo DC block)
+    constexpr double kDcBlockHz      = 1.0;
 
     // ---- BIG: estagio de amplificacao com 6J7 (pentodo sharp-cutoff), fora do laco do AGC --------------
     // Ancoras RCA (Vp 250 V, Vg2 100 V, Vg1 -3 V): Ip = 2,0 mA, gm = 1225 uS, rp = 1 Mohm
@@ -86,6 +87,9 @@ namespace cfg
     constexpr double kBigHotDb       = 4.0;       // HOT: +dB de excursao de grid no 6J7 (ganho de sinal pequeno inalterado)
     constexpr double kBalSec         = 0.008;     // BAL-LIM: rampa ao cortar/religar o sidechain (evita estalo)
     constexpr double kBigMixSec      = 0.008;     // crossfade ao ligar/desligar e ao trocar PP/SE
+
+    // ANTI-THUMP: rampa ao ligar/desligar o cancelamento (s)
+    constexpr double kThumpSec       = 0.020;
 }
 
 // ---------------------------------------------------------------------------
@@ -273,6 +277,8 @@ public:
         drive = driveTarget;
 
         dcA = std::exp (-2.0 * 3.14159265358979323846 * cfg::kDcBlockHz / fs);
+        thumpA = 1.0 - std::exp (-dt / cfg::kThumpSec);  thumpMix = thumpTarget;
+        quiescentDiff0 = tubeA.current (-cfg::kRestBiasV) - tubeB.current (-cfg::kRestBiasV);
         big.prepare (verge);
         bigA = 1.0 - std::exp (-dt / cfg::kBigMixSec);
         bigMix = bigTarget;  seMix = seTarget;  hotDrive = hotTarget;
@@ -299,6 +305,13 @@ public:
     // BAL-LIM: bal = true corta o sidechain (detector desligado, tensao de AGC -> 0): a 6SK7 continua no
     // caminho do sinal, em repouso (bias -3 V, ganho unitario), com Grid Drive, descasamento etc.
     void setBalance (bool bal) { balTarget = bal ? 1.0 : 0.0; }
+
+    // ANTI-THUMP: equivale ao trimpot de "thump balance" ajustado com perfeicao em qualquer ponto de GR.
+    // Com o par de 6SK7 descasado, a diferenca das correntes de repouso (i1 - i2 com sinal zero) muda
+    // quando o AGC move o bias -> degrau de baixa frequencia na saida (o "thump"). Ligado, essa parcela
+    // e calculada a partir do bias atual e subtraida (relativa ao repouso, entao ligar/desligar sem
+    // compressao nao produz degrau). Nao mexe no sinal de audio: a 2a harmonica do descasamento fica.
+    void setThumpCancel (bool on) { thumpTarget = on ? 1.0 : 0.0; }
 
     // 0 = RCA BA-6A single, 1 = RCA BA-6A dual, 2 = GE BA-5A release automatico
     void setMode (int m) { ts = (m == 0) ? cfg::kBa6aSingle : (m == 2) ? cfg::kBa5aAuto : cfg::kBa6aDual; }
@@ -327,12 +340,18 @@ public:
         double peak = 0.0;
         drive += driveSmoothA * (driveTarget - drive);          // saturacao: excursao de grid (suavizada)
 
+        // ANTI-THUMP: corrente diferencial de repouso no bias atual (sinal zero), relativa ao repouso
+        thumpMix += thumpA * (thumpTarget - thumpMix);
+        if (thumpTarget < 0.5 && thumpMix < 1e-6) thumpMix = 0.0;
+        const double q0    = thumpMix > 0.0 ? tubeA.current (vb) - tubeB.current (vb) : 0.0;
+        const double qDiff = thumpMix * (q0 - quiescentDiff0);
+
         for (int c = 0; c < n; ++c)
         {
             const double xg = x[c] * gridScale * drive;          // push-pull: +xg / -xg
             const double i1 = tubeA.current (gridConduction (vb + xg));
             const double i2 = tubeB.current (gridConduction (vb - xg));
-            const double y  = (i1 - i2) * outNorm / drive;       // amp diferencial ideal, ganho = 1 em repouso
+            const double y  = (i1 - i2 - qDiff) * outNorm / drive; // amp diferencial ideal, ganho = 1 em repouso
 
             // acoplamento AC ideal (remove o DC do descasamento -> "thump")
             const double yo = dcA * (hpY[c] + y - hpX[c]);
@@ -403,6 +422,7 @@ private:
     double drive = 1.0, driveTarget = 1.0, driveSmoothA = 0.01;
     double v1 = 0.0, v2 = 0.0, vEff = 0.0;
     double balTarget = 0.0, balMix = 0.0, balA = 0.01;
+    double thumpTarget = 0.0, thumpMix = 0.0, thumpA = 0.01, quiescentDiff0 = 0.0;
     cfg::TimeSet ts = cfg::kBa6aDual;
     double hpX[2] = { 0, 0 }, hpY[2] = { 0, 0 };
 

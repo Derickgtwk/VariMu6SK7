@@ -54,6 +54,7 @@ private:
     std::atomic<float>* hotParam    = nullptr;
     std::atomic<float>* balParam    = nullptr;
     std::atomic<float>* modeParam   = nullptr;
+    std::atomic<float>* thumpParam  = nullptr;
     int currentMode = -1;
 
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> inGain, outGain;

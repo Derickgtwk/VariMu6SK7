@@ -289,7 +289,8 @@ VariMuEditor::VariMuEditor (VariMuAudioProcessor& p)
       bigButton (*p.apvts.getParameter ("big"), "PREAMP", "PREAMP", true),
       bigModeButton (*p.apvts.getParameter ("bigse"), "6J7  PUSH-PULL", "6J7  SINGLE-ENDED", false),
       hotButton (*p.apvts.getParameter ("hot"), "HOT", "HOT", true, juce::Colour (0xffff5a3c)),
-      balButton (*p.apvts.getParameter ("bal"), "BAL-LIM", "BAL-LIM", true, juce::Colour (0xff6fd06f))
+      balButton (*p.apvts.getParameter ("bal"), "BAL-LIM", "BAL-LIM", true, juce::Colour (0xff6fd06f)),
+      thumpButton (*p.apvts.getParameter ("thump"), "ANTI-THUMP", "ANTI-THUMP", true, juce::Colour (0xff6fb8ff))
 {
     auto setup = [this] (juce::Slider& s, juce::Label& l, const juce::String& name)
     {
@@ -326,7 +327,8 @@ VariMuEditor::VariMuEditor (VariMuAudioProcessor& p)
     addAndMakeVisible (bigModeButton);
     addAndMakeVisible (hotButton);
     addAndMakeVisible (balButton);
-    setSize (440, 452);
+    addAndMakeVisible (thumpButton);
+    setSize (440, 490);
 }
 
 VariMuEditor::~VariMuEditor()
@@ -396,6 +398,10 @@ void VariMuEditor::resized()
     hotButton.setBounds (bigRow.removeFromRight (90));
     bigRow.removeFromRight (8);
     bigModeButton.setBounds (bigRow);
+    r.removeFromTop (8);
+
+    auto thumpRow = r.removeFromTop (30);
+    thumpButton.setBounds (thumpRow.withSizeKeepingCentre (140, 30));
     r.removeFromTop (8);
 
     auto row = r.removeFromTop (150);

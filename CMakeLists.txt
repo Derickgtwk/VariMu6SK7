@@ -52,6 +52,13 @@ if(VARIMU_BUILD_TESTS)
     target_include_directories(proc_test PRIVATE Source)
     target_link_libraries(proc_test PRIVATE VariMu6SK7
         juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags)
+    add_executable(freq_test test/freq_test.cpp)
+    target_include_directories(freq_test PRIVATE Source)
+    target_link_libraries(freq_test PRIVATE VariMu6SK7
+        juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags)
+    add_executable(flat_thump_test test/flat_thump_test.cpp)
+    target_include_directories(flat_thump_test PRIVATE Source)
+    target_compile_definitions(flat_thump_test PRIVATE HAS_THUMP)
     add_executable(snapshot test/snapshot.cpp)
     target_include_directories(snapshot PRIVATE Source)
     target_link_libraries(snapshot PRIVATE VariMu6SK7

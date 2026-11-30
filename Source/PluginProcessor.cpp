@@ -37,6 +37,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout VariMuAudioProcessor::create
     // BAL-LIM: ligado (BAL) corta o sidechain; as 6SK7 seguem no caminho do sinal sem compressao
     p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "bal", 1 }, "Bal-Lim", false));
 
+    // ANTI-THUMP: cancela o degrau de baixa frequencia que o descasamento das 6SK7 gera quando o AGC
+    // muda o bias. Parametro novo (versao 2): sessoes antigas nao o tem e abrem com ele desligado (som igual).
+    p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "thump", 2 }, "Anti-Thump", false));
+
     return { p.begin(), p.end() };
 }
 
@@ -54,6 +58,7 @@ VariMuAudioProcessor::VariMuAudioProcessor()
     hotParam    = apvts.getRawParameterValue ("hot");
     balParam    = apvts.getRawParameterValue ("bal");
     modeParam   = apvts.getRawParameterValue ("mode");
+    thumpParam  = apvts.getRawParameterValue ("thump");
 }
 
 bool VariMuAudioProcessor::isBusesLayoutSupported (const BusesLayout& l) const
@@ -76,6 +81,7 @@ void VariMuAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock
     core.setSaturation ((double) satParam->load() * 0.01);
     core.setBig (bigParam->load() > 0.5f, bigSeParam->load() > 0.5f, hotParam->load() > 0.5f);
     core.setBalance (balParam->load() > 0.5f);
+    core.setThumpCancel (thumpParam->load() > 0.5f);
     core.prepare (sampleRate * 2.0);
     currentMode = juce::jlimit (0, 2, juce::roundToInt (modeParam->load()));
     core.setMode (currentMode);
@@ -104,6 +110,7 @@ void VariMuAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     core.setSaturation ((double) satParam->load() * 0.01);
     core.setBig (bigParam->load() > 0.5f, bigSeParam->load() > 0.5f, hotParam->load() > 0.5f);
     core.setBalance (balParam->load() > 0.5f);
+    core.setThumpCancel (thumpParam->load() > 0.5f);
 
     // ---- INPUT (ganho antes do estagio) -------------------------------------
     inGain.setTargetValue (juce::Decibels::decibelsToGain (inputParam->load()));
