@@ -233,8 +233,8 @@ void VuMeter::paint (juce::Graphics& g)
     // 30 na ponta esquerda, 0 na ponta direita, titulo curvado acompanhando o arco
     const juce::Point<float> pivot (face.getCentreX(), face.getBottom() + 0.62f * h);
     const float Rs = 1.22f * h;
-    constexpr float aSpan = 0.63f;                              // radianos para cada lado da vertical
-    constexpr double kMax = 30.0, kLaw = 24.0;
+    static constexpr float aSpan = 0.63f;                              // radianos para cada lado da vertical
+    static constexpr double kMax = 30.0, kLaw = 24.0;
     // lei do medidor de corrente de catodo: comprimida no alto da escala, aberta perto de 0
     auto frac  = [] (double v) { return (1.0 - std::pow (10.0, -v / kLaw)) / (1.0 - std::pow (10.0, -kMax / kLaw)); };
     auto angle = [&] (double v) { return (float) (aSpan - 2.0 * aSpan * frac (v)); };
