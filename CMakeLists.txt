@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.22)
 # runtime estatico no Windows (nao precisa instalar o VC++ Redistributable)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-project(VariMu6SK7 VERSION 1.0.0)
+project(VariMu6SK7 VERSION 1.1.0)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 

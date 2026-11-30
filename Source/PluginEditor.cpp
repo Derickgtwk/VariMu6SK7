@@ -531,7 +531,8 @@ VariMuEditor::VariMuEditor (VariMuAudioProcessor& p)
       bigButton (*p.apvts.getParameter ("big"), "PREAMP", "PREAMP", true),
       bigModeButton (*p.apvts.getParameter ("bigse"), "push-pull", "single-end", false),
       hotButton (*p.apvts.getParameter ("hot"), "HOT", "HOT", true, juce::Colour (0xffff5a3c)),
-      fastButton (*p.apvts.getParameter ("fast"), "FAST ATK", "FAST ATK", true, juce::Colour (0xff6fb8ff))
+      fastButton (*p.apvts.getParameter ("fast"), "FAST ATK", "FAST ATK", true, juce::Colour (0xff6fb8ff)),
+      bypassButton (*p.apvts.getParameter ("bypass"), "BYPASS", "BYPASS", true, juce::Colour (0xffffd84a))
 {
     auto setup = [this] (juce::Slider& s, const juce::String& name, const juce::String& plate, const juce::String& suffix, int decimals)
     {
@@ -568,6 +569,7 @@ VariMuEditor::VariMuEditor (VariMuAudioProcessor& p)
     addChildComponent (bigModeButton);
     addChildComponent (hotButton);
     addAndMakeVisible (fastButton);
+    addAndMakeVisible (bypassButton);
     cover.setMouseCursor (juce::MouseCursor::PointingHandCursor);
     cover.onToggle = [this] (bool o) { setCoverOpen (o); };
     // a posicao da tampa e salva junto com a sessao (propriedade do estado, nao e parametro automatizavel)
@@ -735,5 +737,6 @@ void VariMuEditor::resized()
     bigButton.setBounds     (coverR.getX() + 7,            y0, sw, bh);
     bigModeButton.setBounds (coverR.getX() + 7 + sw,       y0, sw, bh);
     hotButton.setBounds     (coverR.getX() + 7 + 2 * sw,   y0, sw, bh);
-    fastButton.setBounds    (682 - 46, by, 92, bh);
+    fastButton.setBounds    (572, by, 92, bh);
+    bypassButton.setBounds  (668, by, 92, bh);
 }

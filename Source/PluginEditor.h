@@ -110,7 +110,7 @@ private:
     VuMeter meter;
     StepKnob timeKnob;
     ServiceCover cover;
-    PanelButton bigButton, bigModeButton, hotButton, fastButton;
+    PanelButton bigButton, bigModeButton, hotButton, fastButton, bypassButton;
     void setCoverOpen (bool open);
     juce::Slider inSlider, thrSlider, outSlider, satSlider;
     std::unique_ptr<SliderAttachment> inAtt, thrAtt, outAtt, satAtt;

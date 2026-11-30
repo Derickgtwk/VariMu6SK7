@@ -23,6 +23,7 @@ public:
     const juce::String getName() const override { return "Vari-Mu 6SK7"; }
     bool acceptsMidi() const override  { return false; }
     bool producesMidi() const override { return false; }
+    juce::AudioProcessorParameter* getBypassParameter() const override { return apvts.getParameter ("bypass"); }
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 2.0; }
 
@@ -49,6 +50,12 @@ private:
     std::atomic<float>* inputParam  = nullptr;
     std::atomic<float>* satParam    = nullptr;
     std::atomic<float>* thrParam    = nullptr;
+    std::atomic<float>* bypassParam = nullptr;
+
+    // BYPASS: sinal seco atrasado pela latencia do oversampling + crossfade
+    juce::AudioBuffer<float> dryRing, dryBlock;
+    int ringPos = 0, ringLen = 1, latency = 0;
+    juce::SmoothedValue<float> bypassMix;
     std::atomic<float>* outputParam = nullptr;
     std::atomic<float>* bigParam    = nullptr;
     std::atomic<float>* bigSeParam  = nullptr;

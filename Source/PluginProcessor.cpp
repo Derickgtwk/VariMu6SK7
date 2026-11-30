@@ -48,6 +48,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout VariMuAudioProcessor::create
     // Parametro novo (versao 2): sessoes antigas nao o tem e abrem com ele desligado (som igual).
     p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "fast", 2 }, "Fast Attack", false));
 
+    // BYPASS: tambem exposto ao host como parametro de bypass (getBypassParameter). Sinal seco com a mesma
+    // latencia do processado e crossfade de 10 ms, sem estalo ao ligar/desligar.
+    p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "bypass", 2 }, "Bypass", false));
+
     return { p.begin(), p.end() };
 }
 
@@ -60,6 +64,7 @@ VariMuAudioProcessor::VariMuAudioProcessor()
     inputParam  = apvts.getRawParameterValue ("input");
     satParam    = apvts.getRawParameterValue ("saturation");
     thrParam    = apvts.getRawParameterValue ("threshold");
+    bypassParam = apvts.getRawParameterValue ("bypass");
     outputParam = apvts.getRawParameterValue ("output");
     bigParam    = apvts.getRawParameterValue ("big");
     bigSeParam  = apvts.getRawParameterValue ("bigse");
@@ -84,7 +89,15 @@ void VariMuAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock
         2, 1, juce::dsp::Oversampling<float>::filterHalfBandFIREquiripple, true, false);
     oversampler->initProcessing ((size_t) samplesPerBlock);
     oversampler->reset();
-    setLatencySamples (juce::roundToInt (oversampler->getLatencyInSamples()));
+    latency = juce::roundToInt (oversampler->getLatencyInSamples());
+    setLatencySamples (latency);
+    ringLen = latency + 1;
+    dryRing.setSize (2, ringLen);
+    dryRing.clear();
+    ringPos = 0;
+    dryBlock.setSize (2, juce::jmax (samplesPerBlock, 1));
+    bypassMix.reset (sampleRate, 0.01);
+    bypassMix.setCurrentAndTargetValue (bypassParam->load() > 0.5f ? 1.0f : 0.0f);
 
     core.setSaturation ((double) satParam->load() * 0.01);
     core.setThreshold ((double) thrParam->load());
@@ -122,6 +135,24 @@ void VariMuAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     core.setBalance (balParam->load() > 0.5f);
     core.setFastAttack (fastParam->load() > 0.5f);
 
+    // ---- BYPASS: guarda o sinal seco atrasado pela latencia ------------------
+    if (dryBlock.getNumSamples() < ns) dryBlock.setSize (2, ns, false, false, true);
+    for (int c = 0; c < nch; ++c)
+    {
+        const float* in = buffer.getReadPointer (c);
+        float* ring = dryRing.getWritePointer (c);
+        float* dry  = dryBlock.getWritePointer (c);
+        int pos = ringPos;
+        for (int i = 0; i < ns; ++i)
+        {
+            ring[pos] = in[i];
+            pos = (pos + 1) % ringLen;
+            dry[i] = ring[pos];                                 // amostra de 'latency' amostras atras
+        }
+    }
+    ringPos = (ringPos + ns) % ringLen;
+    bypassMix.setTargetValue (bypassParam->load() > 0.5f ? 1.0f : 0.0f);
+
     // ---- INPUT (ganho antes do estagio) -------------------------------------
     inGain.setTargetValue (juce::Decibels::decibelsToGain (inputParam->load()));
     for (int i = 0; i < ns; ++i)
@@ -153,7 +184,12 @@ void VariMuAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     for (int i = 0; i < ns; ++i)
     {
         const float g = outGain.getNextValue();
-        for (int c = 0; c < nch; ++c) buffer.getWritePointer (c)[i] *= g;
+        const float m = bypassMix.getNextValue();
+        for (int c = 0; c < nch; ++c)
+        {
+            float* o = buffer.getWritePointer (c);
+            o[i] = o[i] * g * (1.0f - m) + dryBlock.getReadPointer (c)[i] * m;
+        }
     }
 
     grDb.store ((float) core.gainReductionDb());
