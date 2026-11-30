@@ -88,8 +88,10 @@ namespace cfg
     constexpr double kBalSec         = 0.008;     // BAL-LIM: rampa ao cortar/religar o sidechain (evita estalo)
     constexpr double kBigMixSec      = 0.008;     // crossfade ao ligar/desligar e ao trocar PP/SE
 
-    // ANTI-THUMP: rampa ao ligar/desligar o cancelamento (s)
-    constexpr double kThumpSec       = 0.020;
+    // FAST ATK: multiplica a constante do diodo (K). BA-6A = 0,6 ms; Fairchild 660/670 (TC1/TC2) = 0,2 ms -> x3.
+    // Medido (test/fast_attack_test.cpp, degrau +15 dB a 5 kHz): t63 261 us -> 68 us; sobra de pico em 1 ms
+    // cai de +3,2 para +1,7 dB e em 2 ms de +1,7 para +0,8 dB acima do nivel final
+    constexpr double kFastAttackK    = 3.0;
 }
 
 // ---------------------------------------------------------------------------
@@ -277,8 +279,6 @@ public:
         drive = driveTarget;
 
         dcA = std::exp (-2.0 * 3.14159265358979323846 * cfg::kDcBlockHz / fs);
-        thumpA = 1.0 - std::exp (-dt / cfg::kThumpSec);  thumpMix = thumpTarget;
-        quiescentDiff0 = tubeA.current (-cfg::kRestBiasV) - tubeB.current (-cfg::kRestBiasV);
         big.prepare (verge);
         bigA = 1.0 - std::exp (-dt / cfg::kBigMixSec);
         bigMix = bigTarget;  seMix = seTarget;  hotDrive = hotTarget;
@@ -306,14 +306,11 @@ public:
     // caminho do sinal, em repouso (bias -3 V, ganho unitario), com Grid Drive, descasamento etc.
     void setBalance (bool bal) { balTarget = bal ? 1.0 : 0.0; }
 
-    // ANTI-THUMP: equivale ao trimpot de "thump balance" ajustado com perfeicao em qualquer ponto de GR.
-    // Com o par de 6SK7 descasado, a diferenca das correntes de repouso (i1 - i2 com sinal zero) muda
-    // quando o AGC move o bias -> degrau de baixa frequencia na saida (o "thump"). Ligado, essa parcela
-    // e calculada a partir do bias atual e subtraida (relativa ao repouso, entao ligar/desligar sem
-    // compressao nao produz degrau). Nao mexe no sinal de audio: a 2a harmonica do descasamento fica.
-    void setThumpCancel (bool on) { thumpTarget = on ? 1.0 : 0.0; }
-
     // 0 = RCA BA-6A single, 1 = RCA BA-6A dual, 2 = GE BA-5A release automatico
+    // FAST: attack mais rapido (detector com mais corrente de carga), pico inicial menor
+    void setFastAttack (bool on) { setAttackScale (on ? cfg::kFastAttackK : 1.0); }
+    void setAttackScale (double k) { attackScale = k; }
+
     void setMode (int m) { ts = (m == 0) ? cfg::kBa6aSingle : (m == 2) ? cfg::kBa5aAuto : cfg::kBa6aDual; }
 
     void reset()
@@ -340,18 +337,12 @@ public:
         double peak = 0.0;
         drive += driveSmoothA * (driveTarget - drive);          // saturacao: excursao de grid (suavizada)
 
-        // ANTI-THUMP: corrente diferencial de repouso no bias atual (sinal zero), relativa ao repouso
-        thumpMix += thumpA * (thumpTarget - thumpMix);
-        if (thumpTarget < 0.5 && thumpMix < 1e-6) thumpMix = 0.0;
-        const double q0    = thumpMix > 0.0 ? tubeA.current (vb) - tubeB.current (vb) : 0.0;
-        const double qDiff = thumpMix * (q0 - quiescentDiff0);
-
         for (int c = 0; c < n; ++c)
         {
             const double xg = x[c] * gridScale * drive;          // push-pull: +xg / -xg
             const double i1 = tubeA.current (gridConduction (vb + xg));
             const double i2 = tubeB.current (gridConduction (vb - xg));
-            const double y  = (i1 - i2 - qDiff) * outNorm / drive; // amp diferencial ideal, ganho = 1 em repouso
+            const double y  = (i1 - i2) * outNorm / drive;       // amp diferencial ideal, ganho = 1 em repouso
 
             // acoplamento AC ideal (remove o DC do descasamento -> "thump")
             const double yo = dcA * (hpY[c] + y - hpX[c]);
@@ -367,8 +358,9 @@ public:
         if (exc > 0.0 && balTarget < 0.5)                         // BAL: detector desligado do controle
         {
             const double s = std::sqrt (exc);
-            iCharge = ts.K * exc * s;                            // i = K v^1.5  (Child-Langmuir)
-            gd      = 1.5 * ts.K * s;
+            const double K = ts.K * attackScale;
+            iCharge = K * exc * s;                               // i = K v^1.5  (Child-Langmuir)
+            gd      = 1.5 * K * s;
         }
 
         // ---- rede RC dual:  C1(=1) || R1  ,  C1 --R2-- C2 -------------------
@@ -422,8 +414,8 @@ private:
     double drive = 1.0, driveTarget = 1.0, driveSmoothA = 0.01;
     double v1 = 0.0, v2 = 0.0, vEff = 0.0;
     double balTarget = 0.0, balMix = 0.0, balA = 0.01;
-    double thumpTarget = 0.0, thumpMix = 0.0, thumpA = 0.01, quiescentDiff0 = 0.0;
     cfg::TimeSet ts = cfg::kBa6aDual;
+    double attackScale = 1.0;
     double hpX[2] = { 0, 0 }, hpY[2] = { 0, 0 };
 
     Big6J7 big;

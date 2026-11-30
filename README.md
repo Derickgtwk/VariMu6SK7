@@ -1,7 +1,7 @@
 # Vari-Mu 6SK7
 
 Compressor vari-mu minimalista: **3 knobs (Input / Grid Drive / Output) + chave de tempo (3 modos) +
-botões BAL-LIM / PREAMP / PP-SE / HOT / ANTI-THUMP + 1 VU de redução de ganho**.
+botões BAL-LIM / PREAMP / PP-SE / HOT / FAST ATK + 1 VU de redução de ganho**.
 Modelo "folha em branco" inspirado no RCA BA-6A: amplificadores, transformadores e NFB são **ideais**
 (ganho unitário, sem cor). Todo o caráter vem do que reduz o ganho (e, se você ligar, do estágio 6J7 opcional).
 
@@ -32,8 +32,8 @@ Modelo "folha em branco" inspirado no RCA BA-6A: amplificadores, transformadores
 * **Output** −24…+24 dB: ganho depois do detector e do PREAMP.
 * **Chave de tempo**: BA-6A single / BA-6A dual / BA-5A auto (na GUI; para o host: RCA BA-6A single / RCA BA-6A dual / GE BA-5A auto).
 * **BAL-LIM** (botão com lâmpada verde): lâmpada acesa = **BAL**, compressão desligada, como no BA-6A. Só o **sidechain** é cortado (detector desligado do controle; a tensão de AGC cai a zero com rampa de ~8 ms, sem estalo). A célula de **6SK7 continua no caminho do sinal**, em repouso (bias −3 V, ganho de sinal pequeno unitário), com Grid Drive, descasamento e todo o resto; o VU vai a 0. Apagada = **LIM**, compressão normal; ao voltar, o attack parte do zero. Medido: com sinal +15 dB acima do verge, BAL devolve a saída ao nível de entrada (GR 0,00 dB, +0,1 dB de curvatura da 6SK7).
-* **ANTI-THUMP** (botão com lâmpada azul): faz o papel do trimpot de *thump balance* ajustado com perfeição em qualquer ponto de GR. O descasamento das 6SK7 faz a corrente diferencial de repouso mudar quando o AGC move o bias, e isso sai como um degrau de baixa frequência (o thump); ligado, essa parcela é calculada a partir do bias atual e subtraída. A H2 do descasamento continua. Medido (`test/flat_thump_test.cpp`, burst de 1 kHz +15 dB acima do verge, pico do conteúdo < 30 Hz): −10,6 dB → −23,9 dB rel. ao verge; um par perfeitamente casado dá −28 dB (é o transiente do próprio attack). Desligado por padrão, então sessões antigas abrem com o mesmo som.
-* **Resposta plana**: os DC blocks (acoplamento ideal) foram de 5 Hz para 1 Hz. Antes: −0,27 dB em 20 Hz (−0,53 dB com PREAMP). Agora o processador completo fica dentro de ±0,1 dB de 10 Hz a 20 kHz (`test/freq_test.cpp`). Com ANTI-THUMP desligado o thump decai mais devagar que antes.
+* **FAST ATK** (botão com lâmpada azul): attack ~3× mais rápido, na faixa do Fairchild 660/670 (0,2 ms nos TC1/TC2, contra 0,6 ms do BA-6A), com pico inicial menor; o release de cada modo não muda. Medido (`test/fast_attack_test.cpp`, degrau +15 dB acima do verge): t63 a 5 kHz 261 µs → 68 µs; sobra de pico acima do nível final em 1 ms +3,2 → +1,7 dB, em 2 ms +1,7 → +0,8 dB. O primeiro meio ciclo ainda passa (o detector olha a saída, como no BA-6A e no 670). Desligado por padrão, então sessões antigas abrem com o mesmo som.
+* **Resposta plana**: os DC blocks (acoplamento ideal) foram de 5 Hz para 1 Hz. Antes: −0,27 dB em 20 Hz (−0,53 dB com PREAMP). Agora o processador completo fica dentro de ±0,1 dB de 10 Hz a 20 kHz (`test/freq_test.cpp`).
 * **PREAMP** (botão com lâmpada): liga um estágio de amplificação com **6J7** (pentodo sharp-cutoff, Vp 250 V, Vg2 100 V, Ip 2 mA, gm 1225 µS, rp 1 MΩ), carga de 50 kΩ, bias −3 V, ganho de sinal pequeno normalizado para 1. Fica **depois** do ponto de tomada do detector (fora do laço do AGC), então ligar/desligar não muda o comportamento da compressão.
 * **6J7 PUSH-PULL / SINGLE-ENDED** (botão ao lado): *push-pull* = duas 6J7 em oposição com saída diferencial ideal (pares se cancelam, sobra 3ª e um pouco de 2ª do descasamento); *single-ended* = uma 6J7 (2ª harmônica dominante).
 * **HOT** (botão com lâmpada vermelha): aumenta um pouco a saturação da 6J7 do PREAMP: **+4 dB** de excursão de grid (`kBigHotDb`), ganho de sinal pequeno inalterado. Só tem efeito com o PREAMP ligado.

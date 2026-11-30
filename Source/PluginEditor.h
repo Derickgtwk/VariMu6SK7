@@ -76,7 +76,7 @@ private:
     KnobLookAndFeel lnf;
     VuMeter meter;
     ModeSwitch modeSwitch;
-    PanelButton bigButton, bigModeButton, hotButton, balButton, thumpButton;
+    PanelButton bigButton, bigModeButton, hotButton, balButton, fastButton;
     juce::Slider inSlider, satSlider, outSlider;
     juce::Label inLabel, satLabel, outLabel;
     std::unique_ptr<SliderAttachment> inAtt, satAtt, outAtt;
