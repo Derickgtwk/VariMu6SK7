@@ -1,0 +1,94 @@
+name: Build VST3 (Windows, macOS, Linux)
+
+on:
+  push:
+    tags:
+      - 'v*' # Dispara automaticamente quando você cria uma tag (ex: v1.0.0)
+  pull_request:
+  workflow_dispatch:
+  release:
+    types: [published] # Também dispara se você criar a Release manualmente pelo site
+
+permissions:
+  contents: write # Permissão necessária para anexar arquivos na Release
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            cmake_args: -A x64
+          - name: macOS
+            os: macos-latest
+            cmake_args: -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=10.15
+          - name: Linux
+            os: ubuntu-latest
+            cmake_args: ""
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependências (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libx11-dev libxext-dev libxrandr-dev \
+            libxinerama-dev libxcursor-dev libxcomposite-dev libxrender-dev \
+            libfreetype-dev libfontconfig1-dev libgl1-mesa-dev
+
+      - name: Configure
+        shell: bash
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release ${{ matrix.cmake_args }}
+
+      - name: Build
+        shell: bash
+        run: cmake --build build --config Release --parallel
+
+      # Windows: compacta o bundle .vst3 em .zip
+      - name: Empacotar (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Compress-Archive -Path "build/VariMu6SK7_artefacts/Release/VST3/*" -DestinationPath "VariMu6SK7-VST3-Windows.zip"
+
+      # macOS / Linux: empacota em .tar.gz para preservar permissões do bundle .vst3
+      - name: Empacotar (macOS / Linux)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: tar -czf "VariMu6SK7-VST3-${{ matrix.name }}.tar.gz" -C "build/VariMu6SK7_artefacts/Release/VST3" .
+
+      - name: Upload VST3 (Windows)
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: VariMu6SK7-VST3-Windows
+          path: VariMu6SK7-VST3-Windows.zip
+
+      - name: Upload VST3 (macOS / Linux)
+        if: runner.os != 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: VariMu6SK7-VST3-${{ matrix.name }}
+          path: VariMu6SK7-VST3-${{ matrix.name }}.tar.gz
+
+  # Novo Job: junta os builds dos 3 sistemas e anexa na Release
+  release:
+    name: Publicar na Release
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - name: Baixar artefatos compilados
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true # Coloca todos os .zip e .tar.gz na mesma pasta 'dist'
+
+      - name: Anexar arquivos na Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
