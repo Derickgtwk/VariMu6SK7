@@ -1,6 +1,6 @@
 # Vari-Mu 6SK7
 
-Compressor vari-mu minimalista: **3 knobs (Input / Grid Drive / Output) + chave de tempo (3 modos) +
+Compressor vari-mu minimalista: **3 knobs (Input / Grid Drive / Output) +
 knob de passos TIME (com OFF) + botões PREAMP / PP-SE / HOT / FAST ATK + 1 VU de redução de ganho**.
 Modelo "folha em branco" inspirado no RCA BA-6A: amplificadores, transformadores e NFB são **ideais**
 (ganho unitário, sem cor). Todo o caráter vem do que reduz o ganho (e, se você ligar, do estágio 6J7 opcional).
