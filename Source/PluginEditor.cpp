@@ -448,6 +448,83 @@ void PanelButton::paint (juce::Graphics& g)
 }
 
 //==============================================================================
+void ServiceCover::mouseDown (const juce::MouseEvent& e)
+{
+    if (! open || e.y <= kTabH)
+        if (onToggle) onToggle (! open);
+}
+
+void ServiceCover::paint (juce::Graphics& g)
+{
+    auto b = getLocalBounds().toFloat().reduced (1.0f);
+    auto screw = [&] (juce::Point<float> pnt)
+    {
+        juce::ColourGradient head (juce::Colour (0xffd9d8d2), pnt.x - 2.5f, pnt.y - 2.5f, juce::Colour (0xff6a6a66), pnt.x + 3.0f, pnt.y + 3.0f, false);
+        g.setGradientFill (head);
+        g.fillEllipse (pnt.x - 4.0f, pnt.y - 4.0f, 8.0f, 8.0f);
+        g.setColour (juce::Colour (0xff3a3a36));
+        g.drawLine (pnt.x - 2.8f, pnt.y - 1.0f, pnt.x + 2.8f, pnt.y + 1.0f, 1.0f);
+    };
+
+    if (! open)
+    {
+        // placa fechada: chapa um tom mais clara, chanfrada, 4 parafusos e puxador serrilhado
+        g.setColour (juce::Colours::black.withAlpha (0.35f));
+        g.fillRoundedRectangle (b.translated (1.5f, 2.5f), 5.0f);
+        juce::ColourGradient plate (kPanelA.brighter (0.12f), b.getX(), b.getY(), kPanelB.darker (0.05f), b.getX(), b.getBottom(), false);
+        g.setGradientFill (plate);
+        g.fillRoundedRectangle (b, 5.0f);
+        g.setColour (juce::Colours::white.withAlpha (0.35f));
+        g.drawRoundedRectangle (b.reduced (1.0f), 4.0f, 1.0f);
+        g.setColour (juce::Colours::black.withAlpha (0.45f));
+        g.drawRoundedRectangle (b, 5.0f, 1.0f);
+        for (auto pnt : { juce::Point<float> (b.getX() + 10, b.getY() + 10), juce::Point<float> (b.getRight() - 10, b.getY() + 10),
+                          juce::Point<float> (b.getX() + 10, b.getBottom() - 10), juce::Point<float> (b.getRight() - 10, b.getBottom() - 10) })
+            screw (pnt);
+
+        g.setFont (makeFont (13.0f, juce::Font::bold));
+        auto txt = b.withSizeKeepingCentre (b.getWidth(), 18.0f).translated (0.0f, -12.0f);
+        g.setColour (juce::Colours::white.withAlpha (0.3f));
+        g.drawText ("PREAMP  ADJ.", txt.translated (0.0f, 1.0f), juce::Justification::centred, false);
+        g.setColour (kEngrave);
+        g.drawText ("PREAMP  ADJ.", txt, juce::Justification::centred, false);
+        g.setFont (makeFont (9.5f, juce::Font::bold));
+        g.drawText ("6J7  STAGE  -  OPEN", txt.translated (0.0f, 16.0f), juce::Justification::centred, false);
+
+        auto pull = juce::Rectangle<float> (44.0f, 9.0f).withCentre ({ b.getCentreX(), b.getBottom() - 12.0f });
+        juce::ColourGradient chrome (juce::Colour (0xfff0f0ec), 0.0f, pull.getY(), juce::Colour (0xff6c6c68), 0.0f, pull.getBottom(), false);
+        g.setGradientFill (chrome);
+        g.fillRoundedRectangle (pull, 3.0f);
+        g.setColour (juce::Colour (0xff4a4a46));
+        for (float x = pull.getX() + 4.0f; x < pull.getRight() - 2.0f; x += 3.0f)
+            g.drawLine (x, pull.getY() + 2.0f, x, pull.getBottom() - 2.0f, 0.7f);
+        return;
+    }
+
+    // aberta: compartimento rebaixado
+    auto well = b.withTrimmedTop ((float) kTabH);
+    juce::ColourGradient cav (kPanelB.darker (0.9f), well.getX(), well.getY(), kPanelB.darker (0.45f), well.getX(), well.getBottom(), false);
+    g.setGradientFill (cav);
+    g.fillRoundedRectangle (well, 4.0f);
+    juce::ColourGradient lip (juce::Colours::black.withAlpha (0.55f), well.getX(), well.getY(), juce::Colours::transparentBlack, well.getX(), well.getY() + 14.0f, false);
+    g.setGradientFill (lip);
+    g.fillRoundedRectangle (well, 4.0f);
+    g.setColour (juce::Colours::black.withAlpha (0.6f));
+    g.drawRoundedRectangle (well, 4.0f, 1.0f);
+
+    // tampa basculada para cima, vista de topo (aba para fechar)
+    auto tab = b.withHeight ((float) kTabH - 2.0f);
+    juce::ColourGradient edge (kPanelA.brighter (0.2f), 0.0f, tab.getY(), kPanelB, 0.0f, tab.getBottom(), false);
+    g.setGradientFill (edge);
+    g.fillRoundedRectangle (tab, 3.0f);
+    g.setColour (juce::Colours::black.withAlpha (0.4f));
+    g.drawRoundedRectangle (tab, 3.0f, 0.8f);
+    g.setColour (kEngrave);
+    g.setFont (makeFont (10.0f, juce::Font::bold));
+    g.drawText ("CLOSE", tab, juce::Justification::centred, false);
+}
+
+//==============================================================================
 VariMuEditor::VariMuEditor (VariMuAudioProcessor& p)
     : juce::AudioProcessorEditor (&p), proc (p), meter (p.grDb),
       timeKnob (*p.apvts.getParameter ("mode"), *p.apvts.getParameter ("bal")),
@@ -486,11 +563,24 @@ VariMuEditor::VariMuEditor (VariMuAudioProcessor& p)
 
     addAndMakeVisible (meter);
     addAndMakeVisible (timeKnob);
-    addAndMakeVisible (bigButton);
-    addAndMakeVisible (bigModeButton);
-    addAndMakeVisible (hotButton);
+    addAndMakeVisible (cover);
+    addChildComponent (bigButton);
+    addChildComponent (bigModeButton);
+    addChildComponent (hotButton);
     addAndMakeVisible (fastButton);
+    cover.setMouseCursor (juce::MouseCursor::PointingHandCursor);
+    cover.onToggle = [this] (bool o) { setCoverOpen (o); };
+    // a posicao da tampa e salva junto com a sessao (propriedade do estado, nao e parametro automatizavel)
+    setCoverOpen ((bool) proc.apvts.state.getProperty ("coverOpen", false));
     setSize (800, 450);
+}
+
+void VariMuEditor::setCoverOpen (bool open)
+{
+    cover.setOpen (open);
+    for (auto* b : { &bigButton, &bigModeButton, &hotButton })
+        b->setVisible (open);
+    proc.apvts.state.setProperty ("coverOpen", open, nullptr);
 }
 
 VariMuEditor::~VariMuEditor()
@@ -638,8 +728,12 @@ void VariMuEditor::resized()
     outSlider.setBounds (knob (3));
 
     const int bw = 92, bh = 76, by = 140;
-    bigButton.setBounds     (40,  by, bw, bh);
-    bigModeButton.setBounds (136, by, bw, bh);
-    hotButton.setBounds     (572, by, bw, bh);
-    fastButton.setBounds    (668, by, bw, bh);
+    juce::ignoreUnused (bw);
+    const auto coverR = juce::Rectangle<int> (18, 100, 212, 112);
+    cover.setBounds (coverR);
+    const int sw = 66, y0 = coverR.getY() + ServiceCover::kTabH + 8;
+    bigButton.setBounds     (coverR.getX() + 7,            y0, sw, bh);
+    bigModeButton.setBounds (coverR.getX() + 7 + sw,       y0, sw, bh);
+    hotButton.setBounds     (coverR.getX() + 7 + 2 * sw,   y0, sw, bh);
+    fastButton.setBounds    (682 - 46, by, 92, bh);
 }

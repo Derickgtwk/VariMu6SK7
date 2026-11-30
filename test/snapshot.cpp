@@ -1,4 +1,4 @@
-// Renderiza o editor para PNG (offscreen) para conferir o visual: ./snapshot saida.png [reducao_dB_alvo]
+// Renderiza o editor para PNG (offscreen) para conferir o visual: ./snapshot saida.png [input_dB] [tampa_aberta 0/1]
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include <cstdio>
@@ -25,6 +25,7 @@ int main (int argc, char** argv)
     }
     std::printf ("GR atual: %.2f dB\n", p.grDb.load());
 
+    if (argc > 3) p.apvts.state.setProperty ("coverOpen", std::atoi (argv[3]) != 0, nullptr);   // 3o arg: tampa aberta (1)
     std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
     auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
     juce::File out (argc > 1 ? argv[1] : "snap.png");

@@ -76,6 +76,23 @@ private:
 };
 
 //==============================================================================
+// Tampa de servico parafusada: fechada esconde os ajustes (PREAMP, PP/SE, HOT); um clique abre.
+// Aberta, vira um compartimento rebaixado com uma aba no topo para fechar.
+class ServiceCover : public juce::Component
+{
+public:
+    std::function<void (bool)> onToggle;
+    void setOpen (bool o) { open = o; repaint(); }
+    bool isOpen() const { return open; }
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    static constexpr int kTabH = 18;
+
+private:
+    bool open = false;
+};
+
+//==============================================================================
 class VariMuEditor : public juce::AudioProcessorEditor
 {
 public:
@@ -92,7 +109,9 @@ private:
     KnobLookAndFeel lnf;
     VuMeter meter;
     StepKnob timeKnob;
+    ServiceCover cover;
     PanelButton bigButton, bigModeButton, hotButton, fastButton;
+    void setCoverOpen (bool open);
     juce::Slider inSlider, thrSlider, outSlider, satSlider;
     std::unique_ptr<SliderAttachment> inAtt, thrAtt, outAtt, satAtt;
     juce::Image background;
