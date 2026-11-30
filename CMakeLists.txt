@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.22)
 # runtime estatico no Windows (nao precisa instalar o VC++ Redistributable)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-project(VariMu6SK7 VERSION 1.0.0)
+project(VariMu6SK7 VERSION 1.1.0)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -52,6 +52,14 @@ if(VARIMU_BUILD_TESTS)
     target_include_directories(proc_test PRIVATE Source)
     target_link_libraries(proc_test PRIVATE VariMu6SK7
         juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags)
+    add_executable(freq_test test/freq_test.cpp)
+    target_include_directories(freq_test PRIVATE Source)
+    target_link_libraries(freq_test PRIVATE VariMu6SK7
+        juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags)
+    add_executable(fast_attack_test test/fast_attack_test.cpp)
+    target_include_directories(fast_attack_test PRIVATE Source)
+    add_executable(ba6a_spec_test test/ba6a_spec_test.cpp)
+    target_include_directories(ba6a_spec_test PRIVATE Source)
     add_executable(snapshot test/snapshot.cpp)
     target_include_directories(snapshot PRIVATE Source)
     target_link_libraries(snapshot PRIVATE VariMu6SK7

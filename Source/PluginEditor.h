@@ -2,7 +2,8 @@
 #include "PluginProcessor.h"
 
 //==============================================================================
-// Knob simples, estilo painel de broadcast
+// Knob preto de baquelite sobre placa de latao com escala gravada (painel de broadcast dos anos 50)
+// A placa le as propriedades do Slider: "plate" (rotulos separados por '|') e "name" (gravado embaixo).
 class KnobLookAndFeel : public juce::LookAndFeel_V4
 {
 public:
@@ -13,7 +14,8 @@ public:
 };
 
 //==============================================================================
-// VU de reducao de ganho (0-20 dB), balistica VU: 2a ordem, ~300 ms (99 %), ~1,5 % de overshoot
+// Medidor de reducao de ganho em janela iluminada (ambar), escala 20..0 dB, ponteiro repousa em 0 a direita.
+// Balistica VU: 2a ordem, ~300 ms (99 %), ~1,5 % de overshoot
 class VuMeter : public juce::Component, private juce::Timer
 {
 public:
@@ -29,21 +31,35 @@ private:
 };
 
 //==============================================================================
-// Chave de 2 posicoes para o modo de constante de tempo
-class ModeSwitch : public juce::Component
+// Knob de passos: SINGLE / DUAL / BA-5A / OFF.
+// Os 3 primeiros passos escolhem o parametro "mode"; o ultimo (OFF) liga "bal" (sidechain cortado).
+// Os parametros continuam os mesmos, entao sessoes antigas abrem na posicao certa.
+class StepKnob : public juce::Component
 {
 public:
-    explicit ModeSwitch (juce::RangedAudioParameter& param);
+    StepKnob (juce::RangedAudioParameter& modeParam, juce::RangedAudioParameter& balParam);
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+
+    static constexpr int kSteps = 4;
 
 private:
-    juce::ParameterAttachment attachment;
-    int index = 0;
+    int position() const { return bal ? kSteps - 1 : juce::jlimit (0, 2, mode); }
+    void setPosition (int p);
+    float angleFor (int step) const;
+
+    juce::ParameterAttachment modeAtt, balAtt;
+    int mode = 1;
+    bool bal = false;
+    int dragStart = 0;
+    float wheelAcc = 0.0f;
 };
 
 //==============================================================================
-// Botao liga/desliga de painel (com lampada opcional e texto diferente por estado)
+// Botao de painel: fita de rotulo + botao redondo com lampada
 class PanelButton : public juce::Component
 {
 public:
@@ -57,6 +73,23 @@ private:
     juce::String offText, onText;
     bool lamp = false, on = false;
     juce::Colour lampOn;
+};
+
+//==============================================================================
+// Tampa de servico parafusada: fechada esconde os ajustes (PREAMP, PP/SE, HOT); um clique abre.
+// Aberta, vira um compartimento rebaixado com uma aba no topo para fechar.
+class ServiceCover : public juce::Component
+{
+public:
+    std::function<void (bool)> onToggle;
+    void setOpen (bool o) { open = o; repaint(); }
+    bool isOpen() const { return open; }
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    static constexpr int kTabH = 18;
+
+private:
+    bool open = false;
 };
 
 //==============================================================================
@@ -75,11 +108,13 @@ private:
     VariMuAudioProcessor& proc;
     KnobLookAndFeel lnf;
     VuMeter meter;
-    ModeSwitch modeSwitch;
-    PanelButton bigButton, bigModeButton, hotButton, balButton;
-    juce::Slider inSlider, satSlider, outSlider;
-    juce::Label inLabel, satLabel, outLabel;
-    std::unique_ptr<SliderAttachment> inAtt, satAtt, outAtt;
+    StepKnob timeKnob;
+    ServiceCover cover;
+    PanelButton bigButton, bigModeButton, hotButton, fastButton, bypassButton;
+    void setCoverOpen (bool open);
+    juce::Slider inSlider, thrSlider, outSlider, satSlider;
+    std::unique_ptr<SliderAttachment> inAtt, thrAtt, outAtt, satAtt;
+    juce::Image background;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VariMuEditor)
 };
