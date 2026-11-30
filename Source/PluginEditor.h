@@ -93,8 +93,8 @@ private:
     VuMeter meter;
     StepKnob timeKnob;
     PanelButton bigButton, bigModeButton, hotButton, fastButton;
-    juce::Slider inSlider, satSlider, outSlider;
-    std::unique_ptr<SliderAttachment> inAtt, satAtt, outAtt;
+    juce::Slider inSlider, thrSlider, outSlider, satSlider;
+    std::unique_ptr<SliderAttachment> inAtt, thrAtt, outAtt, satAtt;
     juce::Image background;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VariMuEditor)

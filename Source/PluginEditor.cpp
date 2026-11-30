@@ -3,9 +3,9 @@
 namespace
 {
     const juce::Colour kInk      { 0xff1d1c19 };
-    const juce::Colour kPanelA   { 0xff9a9a92 };      // cinza martelado (alto)
-    const juce::Colour kPanelB   { 0xff7c7c75 };      // cinza martelado (baixo)
-    const juce::Colour kEngrave  { 0xff2d2d29 };
+    const juce::Colour kPanelA   { 0xff7fa830 };      // olive drab vivo, martelado (alto)
+    const juce::Colour kPanelB   { 0xff5e8220 };      // olive drab vivo, martelado (baixo)
+    const juce::Colour kEngrave  { 0xff1f2a0c };
     const juce::Colour kTape     { 0xfff0efe8 };
     const juce::Colour kBrassA   { 0xffe3d3a2 };
     const juce::Colour kBrassB   { 0xffa8925e };
@@ -138,6 +138,34 @@ void KnobLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w, 
     auto b = juce::Rectangle<int> (x, y, w, h).toFloat().reduced (3.0f);
     const float R = juce::jmin (b.getWidth(), b.getHeight()) * 0.5f;
     const auto  c = b.getCentre();
+
+    if (s.getProperties()["trim"])
+    {
+        // trimpot de painel: anel de latao com escala curta e eixo com fenda para chave de fenda
+        const auto  tc = b.getCentre();
+        const float tr = juce::jmin (b.getWidth(), b.getHeight()) * 0.5f;
+        g.setColour (kEngrave);
+        for (int i = 0; i <= 10; ++i)
+        {
+            const float a = startA - juce::MathConstants<float>::twoPi + (endA - startA) * (float) i / 10.0f;
+            g.drawLine ({ polar (tc, tr * 0.98f, a), polar (tc, tr * (i % 5 == 0 ? 0.78f : 0.86f), a) }, i % 5 == 0 ? 1.4f : 0.9f);
+        }
+        const float br = tr * 0.66f;
+        g.setColour (juce::Colours::black.withAlpha (0.4f));
+        g.fillEllipse (tc.x - br + 1.0f, tc.y - br + 2.0f, 2 * br, 2 * br);
+        juce::ColourGradient brass (kBrassA, tc.x - br, tc.y - br, kBrassB.darker (0.2f), tc.x + br, tc.y + br, false);
+        g.setGradientFill (brass);
+        g.fillEllipse (tc.x - br, tc.y - br, 2 * br, 2 * br);
+        g.setColour (juce::Colour (0xff5a4a24));
+        g.drawEllipse (tc.x - br, tc.y - br, 2 * br, 2 * br, 1.0f);
+        const float a = startA + pos * (endA - startA);
+        const auto d = juce::Point<float> (std::sin (a), -std::cos (a));
+        g.setColour (juce::Colour (0xff2a2210));
+        g.drawLine ({ tc - d * br * 0.8f, tc + d * br * 0.8f }, br * 0.28f);
+        g.setColour (juce::Colours::white.withAlpha (0.25f));
+        g.drawLine ({ tc - d * br * 0.8f + juce::Point<float> (0.6f, 0.6f), tc + d * br * 0.8f + juce::Point<float> (0.6f, 0.6f) }, 0.8f);
+        return;
+    }
 
     juce::StringArray labels;
     labels.addTokens (s.getProperties()["plate"].toString(), "|", "");
@@ -425,12 +453,16 @@ VariMuEditor::VariMuEditor (VariMuAudioProcessor& p)
     };
 
     setup (inSlider,  "INPUT",      "-12|-6|0|+6|+12|+18|+24",   " dB", 1);
-    setup (satSlider, "GRID DRIVE", "0|20|40|60|80|100",         " %",  0);
+    setup (thrSlider, "THRESHOLD",  "-36|-30|-24|-18|-12|-6|0",  " dBFS", 1);
     setup (outSlider, "OUTPUT",     "-24|-16|-8|0|+8|+16|+24",   " dB", 1);
+    setup (satSlider, "GRID DRIVE", "",                          " %",  0);
+    satSlider.getProperties().set ("trim", true);
+    thrSlider.setDoubleClickReturnValue (true, varimu::cfg::kVergeDbFS);
 
     inAtt  = std::make_unique<SliderAttachment> (proc.apvts, "input",  inSlider);
-    satAtt = std::make_unique<SliderAttachment> (proc.apvts, "saturation", satSlider);
+    thrAtt = std::make_unique<SliderAttachment> (proc.apvts, "threshold", thrSlider);
     outAtt = std::make_unique<SliderAttachment> (proc.apvts, "output", outSlider);
+    satAtt = std::make_unique<SliderAttachment> (proc.apvts, "saturation", satSlider);
 
     addAndMakeVisible (meter);
     addAndMakeVisible (timeKnob);
@@ -444,8 +476,9 @@ VariMuEditor::VariMuEditor (VariMuAudioProcessor& p)
 VariMuEditor::~VariMuEditor()
 {
     inSlider.setLookAndFeel (nullptr);
-    satSlider.setLookAndFeel (nullptr);
+    thrSlider.setLookAndFeel (nullptr);
     outSlider.setLookAndFeel (nullptr);
+    satSlider.setLookAndFeel (nullptr);
 }
 
 namespace
@@ -535,21 +568,28 @@ void VariMuEditor::paint (juce::Graphics& g)
         drawBadge (bg, { 682.0f, 62.0f }, 19.0f);
 
         // fitas dos knobs
-        const char* tapes[4] = { "in", "drive", "time", "out" };
-        const float tapeW[4] = { 40.0f, 62.0f, 58.0f, 50.0f };
+        const char* tapes[4] = { "in", "thresh", "time", "out" };
+        const float tapeW[4] = { 40.0f, 70.0f, 58.0f, 50.0f };
         const float tilt[4]  = { 0.0f, -0.01f, 0.012f, -0.008f };
         for (int i = 0; i < 4; ++i)
             drawTape (bg, juce::Rectangle<float> (tapeW[i], 22.0f).withCentre ({ kKnobX[i], kKnobY - kPlateR - 18.0f }), tapes[i], tilt[i]);
 
         // gravacao central
         bg.setFont (makeFont (17.0f, juce::Font::bold));
-        auto title = juce::Rectangle<float> (220.0f, 24.0f).withCentre ({ 400.0f, kKnobY - 8.0f });
+        auto title = juce::Rectangle<float> (220.0f, 24.0f).withCentre ({ 400.0f, kKnobY - 52.0f });
         bg.setColour (juce::Colours::white.withAlpha (0.28f));
         bg.drawText ("VARI-MU  6SK7", title.translated (0.0f, 1.0f), juce::Justification::centred, false);
         bg.setColour (kEngrave);
         bg.drawText ("VARI-MU  6SK7", title, juce::Justification::centred, false);
         bg.setFont (makeFont (10.5f, juce::Font::bold));
         bg.drawText ("LEVELING  AMPLIFIER", title.translated (0.0f, 20.0f), juce::Justification::centred, false);
+
+        // rotulo do trimpot de Grid Drive
+        drawTape (bg, juce::Rectangle<float> (78.0f, 18.0f).withCentre ({ 400.0f, kKnobY - 2.0f }), "grid drive", 0.006f);
+        bg.setFont (makeFont (9.5f, juce::Font::bold));
+        bg.setColour (kEngrave);
+        bg.drawText ("0", juce::Rectangle<float> (20.0f, 12.0f).withCentre ({ 372.0f, kKnobY + 58.0f }), juce::Justification::centred, false);
+        bg.drawText ("100", juce::Rectangle<float> (24.0f, 12.0f).withCentre ({ 428.0f, kKnobY + 58.0f }), juce::Justification::centred, false);
 
         // parafusos
         for (auto pnt : { juce::Point<float> (14, 14), juce::Point<float> (full.getWidth() - 14, 14),
@@ -572,7 +612,8 @@ void VariMuEditor::resized()
 
     auto knob = [] (int i) { return juce::Rectangle<int> ((int) (2 * kPlateR), (int) (2 * kPlateR)).withCentre ({ (int) kKnobX[i], (int) kKnobY }); };
     inSlider.setBounds  (knob (0));
-    satSlider.setBounds (knob (1));
+    thrSlider.setBounds (knob (1));
+    satSlider.setBounds (juce::Rectangle<int> (60, 60).withCentre ({ 400, (int) kKnobY + 34 }));
     timeKnob.setBounds  (knob (2));
     outSlider.setBounds (knob (3));
 

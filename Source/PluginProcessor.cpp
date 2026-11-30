@@ -17,6 +17,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout VariMuAudioProcessor::create
         NormalisableRange<float> (0.0f, 100.0f, 0.1f), 0.0f,
         AudioParameterFloatAttributes().withLabel ("%")));
 
+    // THRESHOLD: nivel de pico (dBFS) onde a limitacao comeca. Parametro novo (versao 2); o padrao (-12 dBFS)
+    // e o verge fixo das versoes anteriores, entao sessoes antigas abrem com o mesmo som.
+    p.push_back (std::make_unique<AudioParameterFloat> (
+        ParameterID { "threshold", 2 }, "Threshold",
+        NormalisableRange<float> (-36.0f, 0.0f, 0.1f), (float) varimu::cfg::kVergeDbFS,
+        AudioParameterFloatAttributes().withLabel ("dBFS")));
+
     // ganho de saida (depois do detector e do BIG)
     p.push_back (std::make_unique<AudioParameterFloat> (
         ParameterID { "output", 1 }, "Output",
@@ -52,6 +59,7 @@ VariMuAudioProcessor::VariMuAudioProcessor()
 {
     inputParam  = apvts.getRawParameterValue ("input");
     satParam    = apvts.getRawParameterValue ("saturation");
+    thrParam    = apvts.getRawParameterValue ("threshold");
     outputParam = apvts.getRawParameterValue ("output");
     bigParam    = apvts.getRawParameterValue ("big");
     bigSeParam  = apvts.getRawParameterValue ("bigse");
@@ -79,6 +87,7 @@ void VariMuAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock
     setLatencySamples (juce::roundToInt (oversampler->getLatencyInSamples()));
 
     core.setSaturation ((double) satParam->load() * 0.01);
+    core.setThreshold ((double) thrParam->load());
     core.setBig (bigParam->load() > 0.5f, bigSeParam->load() > 0.5f, hotParam->load() > 0.5f);
     core.setBalance (balParam->load() > 0.5f);
     core.setFastAttack (fastParam->load() > 0.5f);
@@ -108,6 +117,7 @@ void VariMuAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     const int mode = juce::jlimit (0, 2, juce::roundToInt (modeParam->load()));
     if (mode != currentMode) { currentMode = mode; core.setMode (mode); }
     core.setSaturation ((double) satParam->load() * 0.01);
+    core.setThreshold ((double) thrParam->load());
     core.setBig (bigParam->load() > 0.5f, bigSeParam->load() > 0.5f, hotParam->load() > 0.5f);
     core.setBalance (balParam->load() > 0.5f);
     core.setFastAttack (fastParam->load() > 0.5f);

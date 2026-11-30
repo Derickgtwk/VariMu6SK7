@@ -48,6 +48,7 @@ private:
 
     std::atomic<float>* inputParam  = nullptr;
     std::atomic<float>* satParam    = nullptr;
+    std::atomic<float>* thrParam    = nullptr;
     std::atomic<float>* outputParam = nullptr;
     std::atomic<float>* bigParam    = nullptr;
     std::atomic<float>* bigSeParam  = nullptr;

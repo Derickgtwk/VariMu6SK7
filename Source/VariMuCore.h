@@ -348,6 +348,7 @@ public:
         detScale   = cfg::kDelayVolts / verge;                 // V no detector por unidade digital
         outNorm    = 1.0 / (2.0 * gmAvg0 * gridScale);         // ganho unitario (sinal pequeno) em repouso, mesmo com descasamento
         driveSmoothA = 1.0 - std::exp (-dt / cfg::kSatSmoothSec);
+        thrGain = thrTarget;
         drive = driveTarget;
 
         dcA = std::exp (-2.0 * 3.14159265358979323846 * cfg::kDcBlockHz / fs);
@@ -359,6 +360,11 @@ public:
     }
 
     // 0..1 -> excursao de grid de x1 ate x10^(kSatMaxDb/20)
+    // THRESHOLD: nivel de pico (dBFS) do verge. Implementado como ganho no caminho do sinal ate a 6H6
+    // (como um atenuador antes do retificador): o delay de 66 V e a lei de controle nao mudam, entao o
+    // ratio do manual (20 dB -> ~2 dB) vale em qualquer threshold. Padrao = kVergeDbFS.
+    void setThreshold (double dbfs) { thrTarget = std::pow (10.0, (cfg::kVergeDbFS - dbfs) / 20.0); }
+
     void setSaturation (double s01)
     {
         s01 = std::min (std::max (s01, 0.0), 1.0);
@@ -410,6 +416,7 @@ public:
         const double invS = 1.0 / sg;
         double peak = 0.0;
         drive += driveSmoothA * (driveTarget - drive);          // saturacao: excursao de grid (suavizada)
+        thrGain += driveSmoothA * (thrTarget - thrGain);        // threshold (suavizado)
 
         for (int c = 0; c < n; ++c)
         {
@@ -426,7 +433,7 @@ public:
         }
 
         // ---- detector 6H6 (onda completa, linkado) + delay -------------------
-        const double vd  = peak * detScale;
+        const double vd  = peak * detScale * thrGain;
         const double exc = vd - cfg::kDelayVolts - v1;           // tensao sobre o diodo
         double iCharge = 0.0, gd = 0.0;
         if (exc > 0.0 && balTarget < 0.5)                         // BAL: detector desligado do controle
@@ -498,6 +505,7 @@ private:
     double restVgk = -5.15;
     double gm0 = 2e-3, gmAvg0 = 2e-3, verge = 0.25, gridScale = 1.0, detScale = 1.0, outNorm = 1.0, dcA = 0.999;
     double drive = 1.0, driveTarget = 1.0, driveSmoothA = 0.01;
+    double thrGain = 1.0, thrTarget = 1.0;
     double v1 = 0.0, v2 = 0.0, vEff = 0.0;
     double balTarget = 0.0, balMix = 0.0, balA = 0.01;
     cfg::TimeSet ts = cfg::kBa6aDual;

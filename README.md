@@ -1,6 +1,6 @@
 # Vari-Mu 6SK7
 
-Compressor vari-mu minimalista: **3 knobs (Input / Grid Drive / Output) +
+Compressor vari-mu minimalista: **3 knobs (Input / Threshold / Output) + trimpot de Grid Drive +
 knob de passos TIME (com OFF) + botões PREAMP / PP-SE / HOT / FAST ATK + 1 VU de redução de ganho**.
 Modelo "folha em branco" inspirado no RCA BA-6A: amplificadores, transformadores e NFB são **ideais**
 (ganho unitário, sem cor). Todo o caráter vem do que reduz o ganho (e, se você ligar, do estágio 6J7 opcional).
@@ -27,12 +27,13 @@ Modelo "folha em branco" inspirado no RCA BA-6A: amplificadores, transformadores
 * **BA-5A** (`kBa5aAuto`): o manual não dá o tempo de carga do componente lento nem o ponto exato onde a recuperação desacelera; o ajuste reproduz os três números do manual e deixa o resto sair da rede (carga do lento ≈ 2,8 s). O BA-5A original **não é vari-mu** (é limitador por realimentação variável com atraso na entrada); aqui só os tempos são dele, a célula continua sendo a 6SK7.
 
 ## Controles
-* **Input** −12…+24 dB: quanto você empurra a célula. O verge (início da compressão) fica em −12 dBFS de pico com Input = 0 dB.
-* **Grid Drive** 0…100 %: aumenta a excursão de sinal no grid das 6SK7 (0 % = original; 100 % = +18 dB), **sem mudar o verge nem o ganho de sinal pequeno**. Mais excursão = mais curvatura do gm (3ª harmônica), corte no lado negativo e condução de grid (limite suave em ~0,7 V) no positivo.
+* **Input** −12…+24 dB: quanto você empurra a célula.
+* **Threshold** −36…0 dBFS (padrão −12, o verge fixo das versões anteriores): nível de pico na saída onde a limitação começa. Funciona como um atenuador no caminho até a 6H6, então o delay de 66 V e a lei de controle não mudam e o ratio do manual (~2 dB de subida para 20 dB acima) vale em qualquer posição (medido: 2,10 / 2,16 / 2,39 dB com −24 / −12 / −3 dBFS; no alto a 6SK7 recebe mais sinal e curva um pouco mais). A saída acompanha o threshold; compense no Output.
+* **Grid Drive** (trimpot com fenda no centro do painel) 0…100 %: aumenta a excursão de sinal no grid das 6SK7 (0 % = original; 100 % = +18 dB), **sem mudar o verge nem o ganho de sinal pequeno**. Mais excursão = mais curvatura do gm (3ª harmônica), corte no lado negativo e condução de grid (limite suave em ~0,7 V) no positivo.
 * **Output** −24…+24 dB: ganho depois do detector e do PREAMP.
 * **Chave de tempo**: BA-6A single / BA-6A dual / BA-5A auto (na GUI; para o host: RCA BA-6A single / RCA BA-6A dual / GE BA-5A auto).
 * **TIME** (knob de passos SINGLE / DUAL / BA-5A / **OFF**): os três primeiros passos escolhem a constante de tempo; **OFF** é o antigo BAL-LIM em BAL, compressão desligada, como no BA-6A. Só o **sidechain** é cortado (detector desligado do controle; a tensão de AGC cai a zero com rampa de ~8 ms, sem estalo). A célula de **6SK7 continua no caminho do sinal**, em repouso (bias −3 V, ganho de sinal pequeno unitário), com Grid Drive, descasamento e todo o resto; o VU vai a 0. Voltar para um dos outros passos = **LIM**, compressão normal; ao voltar, o attack parte do zero. Medido: com sinal +15 dB acima do verge, BAL devolve a saída ao nível de entrada (GR 0,00 dB, +0,1 dB de curvatura da 6SK7).
-* **Painel**: visual de painel de broadcast cinza martelado com medidor iluminado (escala 20..0 dB), knobs pretos sobre placas de latão e fitas de rótulo. Os parâmetros do host continuam os mesmos (`mode` + `bal`), então sessões antigas abrem na posição certa.
+* **Painel**: visual de painel de broadcast em olive drab martelado com medidor iluminado (escala 20..0 dB), knobs pretos sobre placas de latão e fitas de rótulo. Os parâmetros do host continuam os mesmos (`mode` + `bal`), então sessões antigas abrem na posição certa.
 * **FAST ATK** (botão com lâmpada azul): attack ~3× mais rápido, na faixa do Fairchild 660/670 (0,2 ms nos TC1/TC2, contra 0,6 ms do BA-6A), com pico inicial menor; o release de cada modo não muda. Medido (`test/fast_attack_test.cpp`, degrau +15 dB acima do verge): t63 a 5 kHz 261 µs → 68 µs; sobra de pico acima do nível final em 1 ms +3,2 → +1,7 dB, em 2 ms +1,7 → +0,8 dB. O primeiro meio ciclo ainda passa (o detector olha a saída, como no BA-6A e no 670). Desligado por padrão, então sessões antigas abrem com o mesmo som.
 * **Resposta plana**: os DC blocks (acoplamento ideal) foram de 5 Hz para 1 Hz. Antes: −0,27 dB em 20 Hz (−0,53 dB com PREAMP). Agora o processador completo fica dentro de ±0,1 dB de 10 Hz a 20 kHz (`test/freq_test.cpp`).
 * **PREAMP** (botão com lâmpada): liga um estágio de amplificação com **6J7** (pentodo sharp-cutoff, Vp 250 V, Vg2 100 V, Ip 2 mA, gm 1225 µS, rp 1 MΩ), carga de 50 kΩ, bias −3 V, ganho de sinal pequeno normalizado para 1. Fica **depois** do ponto de tomada do detector (fora do laço do AGC), então ligar/desligar não muda o comportamento da compressão.
