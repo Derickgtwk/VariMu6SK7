@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include <vector>
 
 namespace
 {
@@ -6,7 +7,7 @@ namespace
     const juce::Colour kPanelA   { 0xff7fa830 };      // olive drab vivo, martelado (alto)
     const juce::Colour kPanelB   { 0xff5e8220 };      // olive drab vivo, martelado (baixo)
     const juce::Colour kEngrave  { 0xff1f2a0c };
-    const juce::Colour kTape     { 0xfff0efe8 };
+    const juce::Colour kTape     { 0xffefede2 };
     const juce::Colour kBrassA   { 0xffe3d3a2 };
     const juce::Colour kBrassB   { 0xffa8925e };
 
@@ -23,28 +24,176 @@ namespace
         return c + juce::Point<float> (std::sin (a) * r, -std::cos (a) * r);
     }
 
-    // fita de rotulo branca, colada torta de leve
+    // sombra suave (desfocada) de um path
+    void softShadow (juce::Graphics& g, const juce::Path& path, float alpha, int radius, juce::Point<int> offset)
+    {
+        juce::DropShadow (juce::Colours::black.withAlpha (alpha), radius, offset).drawForPath (g, path);
+    }
+
+    void softShadowEllipse (juce::Graphics& g, juce::Rectangle<float> r, float alpha, int radius, juce::Point<int> offset)
+    {
+        juce::Path p;
+        p.addEllipse (r);
+        softShadow (g, p, alpha, radius, offset);
+    }
+
+    // texto gravado na chapa: tinta escura + luz na borda de baixo do sulco
+    void drawEngraved (juce::Graphics& g, const juce::String& text, juce::Rectangle<float> r,
+                       juce::Justification j = juce::Justification::centred)
+    {
+        g.setColour (juce::Colours::white.withAlpha (0.22f));
+        g.drawText (text, r.translated (0.0f, 1.0f), j, false);
+        g.setColour (juce::Colours::black.withAlpha (0.25f));
+        g.drawText (text, r.translated (0.0f, -0.6f), j, false);
+        g.setColour (kEngrave);
+        g.drawText (text, r, j, false);
+    }
+
+    // parafuso de fenda com escareado; o angulo da fenda varia de um para outro, como na peca real
+    void drawScrew (juce::Graphics& g, juce::Point<float> c, float r, float slotAngle)
+    {
+        g.setColour (juce::Colours::black.withAlpha (0.35f));
+        g.fillEllipse (c.x - r - 1.5f, c.y - r - 1.0f, 2 * r + 3.0f, 2 * r + 3.0f);          // escareado
+        softShadowEllipse (g, { c.x - r, c.y - r, 2 * r, 2 * r }, 0.45f, 3, { 1, 2 });
+        juce::ColourGradient head (juce::Colour (0xffe4e3dc), c.x - r * 0.6f, c.y - r * 0.7f,
+                                   juce::Colour (0xff5e5e5a), c.x + r * 0.8f, c.y + r * 0.9f, false);
+        head.addColour (0.5, juce::Colour (0xffa9a8a2));
+        g.setGradientFill (head);
+        g.fillEllipse (c.x - r, c.y - r, 2 * r, 2 * r);
+        g.setColour (juce::Colours::black.withAlpha (0.4f));
+        g.drawEllipse (c.x - r, c.y - r, 2 * r, 2 * r, 0.7f);
+        const auto d = juce::Point<float> (std::cos (slotAngle), std::sin (slotAngle)) * (r * 0.78f);
+        g.setColour (juce::Colour (0xff2c2c29));
+        g.drawLine ({ c - d, c + d }, r * 0.32f);
+        g.setColour (juce::Colours::white.withAlpha (0.35f));
+        g.drawLine ({ c - d + juce::Point<float> (0.0f, r * 0.2f), c + d + juce::Point<float> (0.0f, r * 0.2f) }, 0.6f);
+    }
+
+    // fita crepe de rotulo, colada torta de leve, pontas rasgadas e papel com fibra
     void drawTape (juce::Graphics& g, juce::Rectangle<float> r, const juce::String& text, float tilt = 0.0f)
     {
         juce::Graphics::ScopedSaveState s (g);
         g.addTransform (juce::AffineTransform::rotation (tilt, r.getCentreX(), r.getCentreY()));
-        g.setColour (juce::Colours::black.withAlpha (0.18f));
-        g.fillRect (r.translated (1.0f, 1.5f));
-        g.setColour (kTape);
-        g.fillRect (r);
-        g.setColour (juce::Colours::black.withAlpha (0.08f));
-        g.drawRect (r, 1.0f);
-        g.setColour (kInk);
-        g.setFont (makeFont (r.getHeight() * 0.72f, juce::Font::bold));
-        g.drawText (text, r, juce::Justification::centred, false);
+
+        // contorno com as pontas rasgadas (serrilha irregular, sempre igual para o mesmo texto)
+        juce::Random rnd ((juce::int64) text.hashCode() + 77);
+        juce::Path tape;
+        const float tooth = 2.2f;
+        tape.startNewSubPath (r.getX(), r.getY());
+        tape.lineTo (r.getRight(), r.getY());
+        for (float y = r.getY() + tooth; y < r.getBottom(); y += tooth)
+            tape.lineTo (r.getRight() + (rnd.nextFloat() - 0.5f) * 2.0f, y);
+        tape.lineTo (r.getRight(), r.getBottom());
+        tape.lineTo (r.getX(), r.getBottom());
+        for (float y = r.getBottom() - tooth; y > r.getY(); y -= tooth)
+            tape.lineTo (r.getX() + (rnd.nextFloat() - 0.5f) * 2.0f, y);
+        tape.closeSubPath();
+
+        softShadow (g, tape, 0.28f, 3, { 1, 2 });
+        juce::ColourGradient paper (kTape, r.getX(), r.getY(), kTape.darker (0.07f), r.getX(), r.getBottom(), false);
+        g.setGradientFill (paper);
+        g.fillPath (tape);
+        {
+            juce::Graphics::ScopedSaveState c (g);
+            g.reduceClipRegion (tape);
+            for (int i = 0; i < (int) (r.getWidth() * 0.5f); ++i)                       // fibras do papel
+            {
+                const float x = r.getX() + rnd.nextFloat() * r.getWidth(), y = r.getY() + rnd.nextFloat() * r.getHeight();
+                g.setColour (juce::Colours::black.withAlpha (0.025f + rnd.nextFloat() * 0.03f));
+                g.drawLine (x, y, x + 2.0f + rnd.nextFloat() * 4.0f, y + (rnd.nextFloat() - 0.5f) * 0.8f, 0.6f);
+            }
+            g.setColour (juce::Colours::white.withAlpha (0.55f));                       // borda de cima levantada
+            g.drawHorizontalLine ((int) r.getY(), r.getX(), r.getRight());
+        }
+        g.setColour (juce::Colours::black.withAlpha (0.10f));
+        g.strokePath (tape, juce::PathStrokeType (0.7f));
+        g.setColour (kInk.withAlpha (0.92f));
+        g.setFont (makeFont (r.getHeight() * 0.70f, juce::Font::bold));
+        g.drawText (text, r.translated (0.0f, 0.5f), juce::Justification::centred, false);
+    }
+
+    // chapa martelada (hammertone): covinhas (diagrama de Voronoi), luz do canto superior esquerdo,
+    // brilho nas cristas, manchas largas, granulado metalico e vinheta. Gerada em pixels fisicos.
+    void drawHammertone (juce::Graphics& g, juce::Rectangle<float> r, juce::Rectangle<float> whole, float scale, int seed)
+    {
+        const int w = juce::roundToInt (r.getWidth() * scale), h = juce::roundToInt (r.getHeight() * scale);
+        if (w < 4 || h < 4) return;
+
+        juce::Random rnd (seed);
+        const float cell = 7.0f * scale;
+        const int gw = (int) std::ceil ((float) w / cell) + 3, gh = (int) std::ceil ((float) h / cell) + 3;
+        std::vector<float> fx ((size_t) (gw * gh)), fy ((size_t) (gw * gh));
+        for (int j = 0; j < gh; ++j)
+            for (int i = 0; i < gw; ++i)
+            {
+                fx[(size_t) (j * gw + i)] = ((float) i - 1.0f + 0.15f + 0.7f * rnd.nextFloat()) * cell;
+                fy[(size_t) (j * gw + i)] = ((float) j - 1.0f + 0.15f + 0.7f * rnd.nextFloat()) * cell;
+            }
+
+        const float mcell = 70.0f * scale;                                            // manchas largas
+        const int mw = (int) std::ceil ((float) w / mcell) + 2, mh = (int) std::ceil ((float) h / mcell) + 2;
+        std::vector<float> mot ((size_t) (mw * mh));
+        for (auto& m : mot) m = rnd.nextFloat() * 2.0f - 1.0f;
+        auto smooth = [] (float t) { return t * t * (3.0f - 2.0f * t); };
+
+        const juce::Colour top = kPanelA, bot = kPanelB;
+        juce::Image img (juce::Image::ARGB, w, h, false);
+        juce::Image::BitmapData bd (img, juce::Image::BitmapData::writeOnly);
+        const float cx = whole.getCentreX() * scale, cy = whole.getCentreY() * scale;
+        const float rx = whole.getWidth() * 0.5f * scale, ry = whole.getHeight() * 0.5f * scale;
+        const float ox = r.getX() * scale, oy = r.getY() * scale;
+
+        for (int y = 0; y < h; ++y)
+        {
+            const float ty = (oy + (float) y - whole.getY() * scale) / (whole.getHeight() * scale);
+            const float br = top.getFloatRed()   + (bot.getFloatRed()   - top.getFloatRed())   * ty;
+            const float bg = top.getFloatGreen() + (bot.getFloatGreen() - top.getFloatGreen()) * ty;
+            const float bb = top.getFloatBlue()  + (bot.getFloatBlue()  - top.getFloatBlue())  * ty;
+
+            for (int x = 0; x < w; ++x)
+            {
+                const float px = (float) x, py = (float) y;
+                const int ci = (int) (px / cell) + 1, cj = (int) (py / cell) + 1;
+                float d1 = 1e9f, d2 = 1e9f, sx = 0.0f, sy = 0.0f;
+                for (int j = cj - 1; j <= cj + 1; ++j)
+                    for (int i = ci - 1; i <= ci + 1; ++i)
+                    {
+                        const size_t k = (size_t) (j * gw + i);
+                        const float dx = px - fx[k], dy = py - fy[k];
+                        const float d = dx * dx + dy * dy;
+                        if (d < d1) { d2 = d1; d1 = d; sx = dx; sy = dy; }
+                        else if (d < d2) d2 = d;
+                    }
+                // covinha concava: a parede de baixo/direita encara a luz (clara), a de cima/esquerda fica escura
+                const float shade = 0.085f * (sx + sy) / cell;
+                const float ridge = 1.0f - juce::jlimit (0.0f, 1.0f, (std::sqrt (d2) - std::sqrt (d1)) / (0.22f * cell));
+
+                const float mu = px / mcell, mv = py / mcell;
+                const int mi = (int) mu, mj = (int) mv;
+                const float fu = smooth (mu - (float) mi), fv = smooth (mv - (float) mj);
+                auto M = [&] (int i, int j) { return mot[(size_t) (j * mw + i)]; };
+                const float mott = (M (mi, mj) * (1 - fu) + M (mi + 1, mj) * fu) * (1 - fv)
+                                 + (M (mi, mj + 1) * (1 - fu) + M (mi + 1, mj + 1) * fu) * fv;
+
+                const float vx = (ox + px - cx) / rx, vy = (oy + py - cy) / ry;
+                const float vig = 1.0f - 0.16f * (vx * vx * 0.6f + vy * vy) - 0.04f * (vx + vy);
+
+                const float lum = vig * (1.0f + shade + 0.05f * ridge + 0.035f * mott + 0.05f * (rnd.nextFloat() - 0.5f));
+                auto* pix = reinterpret_cast<juce::PixelARGB*> (bd.getPixelPointer (x, y));
+                pix->setARGB (255, (juce::uint8) juce::jlimit (0.0f, 255.0f, br * lum * 255.0f),
+                                   (juce::uint8) juce::jlimit (0.0f, 255.0f, bg * lum * 255.0f),
+                                   (juce::uint8) juce::jlimit (0.0f, 255.0f, bb * lum * 255.0f));
+            }
+        }
+        g.setOpacity (1.0f);                     // drawImage usa a opacidade da ultima cor escolhida
+        g.drawImage (img, r);
     }
 
     // placa de latao escovado com escala gravada
     void drawPlate (juce::Graphics& g, juce::Point<float> c, float R, const juce::StringArray& labels,
                     const juce::Array<float>& angles, const juce::String& name, float labelR = 0.74f, float fontScale = 0.15f)
     {
-        g.setColour (juce::Colours::black.withAlpha (0.35f));
-        g.fillEllipse (c.x - R + 1.0f, c.y - R + 2.5f, 2 * R, 2 * R);
+        softShadowEllipse (g, { c.x - R, c.y - R, 2 * R, 2 * R }, 0.40f, 6, { 1, 3 });
 
         juce::ColourGradient brass (kBrassA, c.x - R * 0.7f, c.y - R * 0.8f, kBrassB, c.x + R * 0.8f, c.y + R, false);
         brass.addColour (0.55, juce::Colour (0xffcdb985));
@@ -57,6 +206,18 @@ namespace
             g.setColour (((int) (r * 7.0f) % 3 == 0 ? juce::Colours::white : juce::Colours::black).withAlpha (0.045f));
             g.drawEllipse (c.x - r, c.y - r, 2 * r, 2 * r, 0.8f);
         }
+        // patina: latao escurecido nas bordas, polido no centro pelo uso
+        juce::ColourGradient patina (juce::Colours::transparentBlack, c.x, c.y,
+                                     juce::Colour (0xff3a2c10).withAlpha (0.28f), c.x + R, c.y, true);
+        patina.addColour (0.6, juce::Colours::transparentBlack);
+        g.setGradientFill (patina);
+        g.fillEllipse (c.x - R, c.y - R, 2 * R, 2 * R);
+        // reflexo largo do latao (luz do alto a esquerda)
+        juce::ColourGradient glint (juce::Colours::white.withAlpha (0.22f), c.x - R * 0.45f, c.y - R * 0.55f,
+                                    juce::Colours::white.withAlpha (0.0f), c.x - R * 0.45f + R * 0.7f, c.y - R * 0.55f + R * 0.7f, true);
+        g.setGradientFill (glint);
+        g.fillEllipse (c.x - R, c.y - R, 2 * R, 2 * R);
+
         g.setColour (juce::Colour (0xff6e5d35));
         g.drawEllipse (c.x - R, c.y - R, 2 * R, 2 * R, 1.2f);
         g.setColour (juce::Colours::white.withAlpha (0.35f));
@@ -67,20 +228,21 @@ namespace
         for (int i = 0; i < labels.size(); ++i)
         {
             const float a = angles[i];
+            g.setColour (juce::Colours::white.withAlpha (0.3f));
+            g.drawLine ({ polar (c, R * 0.945f, a).translated (0.0f, 0.8f), polar (c, R * 0.885f, a).translated (0.0f, 0.8f) }, 0.7f);
+            g.setColour (kEngrave);
             g.drawLine ({ polar (c, R * 0.945f, a), polar (c, R * 0.885f, a) }, 1.3f);
-            g.drawText (labels[i], juce::Rectangle<float> (R * 0.6f, R * 0.2f).withCentre (polar (c, R * labelR, a)),
-                        juce::Justification::centred, false);
+            drawEngraved (g, labels[i], juce::Rectangle<float> (R * 0.6f, R * 0.2f).withCentre (polar (c, R * labelR, a)));
         }
         g.setFont (makeFont (R * 0.16f, juce::Font::bold));
-        g.drawText (name, juce::Rectangle<float> (R * 1.3f, R * 0.22f).withCentre (polar (c, R * 0.80f, juce::MathConstants<float>::pi)),
-                    juce::Justification::centred, false);
+        drawEngraved (g, name, juce::Rectangle<float> (R * 1.3f, R * 0.22f).withCentre (polar (c, R * 0.80f, juce::MathConstants<float>::pi)));
     }
 
     // knob preto de baquelite com saia serrilhada e risco branco
     void drawBlackKnob (juce::Graphics& g, juce::Point<float> c, float kr, float angle)
     {
-        g.setColour (juce::Colours::black.withAlpha (0.45f));
-        g.fillEllipse (c.x - kr + 2.0f, c.y - kr + 4.0f, 2 * kr, 2 * kr);
+        softShadowEllipse (g, { c.x - kr, c.y - kr, 2 * kr, 2 * kr }, 0.55f, 9, { 3, 6 });
+        softShadowEllipse (g, { c.x - kr, c.y - kr, 2 * kr, 2 * kr }, 0.45f, 3, { 1, 2 });
 
         // saia serrilhada
         juce::Path skirt;
@@ -96,6 +258,13 @@ namespace
                                    juce::Colour (0xff0b0b0b), c.x + kr * 0.6f, c.y + kr * 0.9f, false);
         g.setGradientFill (body);
         g.fillPath (skirt);
+        for (int i = 0; i < flutes * 2; i += 2)                                      // brilho nas estrias do lado da luz
+        {
+            const float a = (float) i / (flutes * 2) * juce::MathConstants<float>::twoPi;
+            const float lit = juce::jmax (0.0f, std::cos (a + 0.785f));
+            g.setColour (juce::Colours::white.withAlpha (0.16f * lit));
+            g.drawLine ({ polar (c, kr * 0.99f, a), polar (c, kr * 0.80f, a) }, 1.0f);
+        }
         g.setColour (juce::Colours::black);
         g.strokePath (skirt, juce::PathStrokeType (1.0f));
 
@@ -151,8 +320,14 @@ void KnobLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w, 
             g.drawLine ({ polar (tc, tr * 0.98f, a), polar (tc, tr * (i % 5 == 0 ? 0.78f : 0.86f), a) }, i % 5 == 0 ? 1.4f : 0.9f);
         }
         const float br = tr * 0.66f;
-        g.setColour (juce::Colours::black.withAlpha (0.4f));
-        g.fillEllipse (tc.x - br + 1.0f, tc.y - br + 2.0f, 2 * br, 2 * br);
+        // furo no painel (o trimpot fica rebaixado)
+        const float hr = br + 3.0f;
+        juce::ColourGradient hole (juce::Colour (0xff0e1205), tc.x, tc.y - hr, juce::Colour (0xff36461a), tc.x, tc.y + hr, false);
+        g.setGradientFill (hole);
+        g.fillEllipse (tc.x - hr, tc.y - hr, 2 * hr, 2 * hr);
+        g.setColour (juce::Colours::white.withAlpha (0.25f));
+        g.drawEllipse (tc.x - hr, tc.y - hr + 0.8f, 2 * hr, 2 * hr, 0.8f);
+        softShadowEllipse (g, { tc.x - br, tc.y - br, 2 * br, 2 * br }, 0.6f, 3, { 1, 2 });
         juce::ColourGradient brass (kBrassA, tc.x - br, tc.y - br, kBrassB.darker (0.2f), tc.x + br, tc.y + br, false);
         g.setGradientFill (brass);
         g.fillEllipse (tc.x - br, tc.y - br, 2 * br, 2 * br);
@@ -203,56 +378,102 @@ void VuMeter::timerCallback()
     }
 }
 
-void VuMeter::paint (juce::Graphics& g)
+namespace
 {
-    auto b = getLocalBounds().toFloat();
+    // geometria simetrica, como o medidor do BA-6A: pivo escondido abaixo da janela, no centro;
+    // 30 na ponta esquerda, 0 na ponta direita, titulo curvado acompanhando o arco
+    struct MeterGeom
+    {
+        static constexpr float aSpan = 0.63f;                              // radianos para cada lado da vertical
+        static constexpr double kMax = 30.0, kLaw = 24.0;
+
+        explicit MeterGeom (juce::Rectangle<float> f)
+            : face (f), h (f.getHeight()), pivot (f.getCentreX(), f.getBottom() + 0.62f * h), Rs (1.22f * h) {}
+
+        // lei do medidor de corrente de catodo: comprimida no alto da escala, aberta perto de 0
+        static double frac (double v) { return (1.0 - std::pow (10.0, -v / kLaw)) / (1.0 - std::pow (10.0, -kMax / kLaw)); }
+        float angle (double v) const  { return (float) (aSpan - 2.0 * aSpan * frac (v)); }
+        juce::Point<float> pt (float R, float a) const { return polar (pivot, R, a); }
+
+        juce::Rectangle<float> face;
+        float h;
+        juce::Point<float> pivot;
+        float Rs;
+    };
+
+    constexpr float kBezel = 9.0f;
+}
+
+void VuMeter::renderFace (float scale)
+{
+    const auto b = getLocalBounds().toFloat();
+    face = juce::Image (juce::Image::ARGB, juce::jmax (1, juce::roundToInt (b.getWidth() * scale)),
+                        juce::jmax (1, juce::roundToInt (b.getHeight() * scale)), true);
+    faceScale = scale;
+    juce::Graphics g (face);
+    g.addTransform (juce::AffineTransform::scale (scale));
+
     const float corner = b.getHeight() * 0.22f;
+    auto bez = b.reduced (2.0f);
 
-    // recorte no painel: borda escura + sombra interna
-    g.setColour (juce::Colour (0xff3e3e3a));
-    g.fillRoundedRectangle (b, corner);
-    auto face = b.reduced (5.0f);
-    const float fr = corner * 0.8f;
+    // moldura de baquelite preta, com sombra no painel e brilho na quina de cima
+    {
+        juce::Path p;
+        p.addRoundedRectangle (bez, corner);
+        softShadow (g, p, 0.55f, 7, { 2, 4 });
+        juce::ColourGradient bk (juce::Colour (0xff3a3a37), bez.getX(), bez.getY(), juce::Colour (0xff080808), bez.getX(), bez.getBottom(), false);
+        bk.addColour (0.12, juce::Colour (0xff1e1e1c));
+        g.setGradientFill (bk);
+        g.fillPath (p);
+        g.setColour (juce::Colours::white.withAlpha (0.22f));
+        g.drawRoundedRectangle (bez.reduced (0.8f), corner, 0.9f);
+        g.setColour (juce::Colours::black);
+        g.drawRoundedRectangle (bez, corner, 1.0f);
+    }
 
-    juce::ColourGradient glow (juce::Colour (0xfffff6d6), face.getCentreX(), face.getY() + face.getHeight() * 0.45f,
-                               juce::Colour (0xffe39a3c), face.getX() - face.getWidth() * 0.05f, face.getBottom(), true);
+    // degrau interno da moldura
+    const auto lip = b.reduced (kBezel - 2.0f);
+    juce::ColourGradient lipG (juce::Colour (0xff050505), lip.getX(), lip.getY(), juce::Colour (0xff4a4a46), lip.getX(), lip.getBottom(), false);
+    g.setGradientFill (lipG);
+    g.fillRoundedRectangle (lip, corner * 0.85f);
+
+    const auto f = b.reduced (kBezel);
+    const float fr = corner * 0.78f;
+    juce::Path clip;
+    clip.addRoundedRectangle (f, fr);
+
+    // mostrador iluminado por tras (lampada ambar)
+    juce::ColourGradient glow (juce::Colour (0xfffff6d6), f.getCentreX(), f.getY() + f.getHeight() * 0.45f,
+                               juce::Colour (0xffe39a3c), f.getX() - f.getWidth() * 0.05f, f.getBottom(), true);
     glow.addColour (0.45, juce::Colour (0xfffde9a8));
     glow.addColour (0.80, juce::Colour (0xfff3bf68));
     g.setGradientFill (glow);
-    g.fillRoundedRectangle (face, fr);
+    g.fillPath (clip);
 
     juce::Graphics::ScopedSaveState ss (g);
+    g.reduceClipRegion (clip);
+
+    // papel do mostrador: granulado fino e manchas de idade
     {
-        juce::Path clip;
-        clip.addRoundedRectangle (face, fr);
-        g.reduceClipRegion (clip);
+        juce::Random rnd (6007);
+        for (int i = 0; i < (int) (f.getWidth() * f.getHeight() / 14.0f); ++i)
+        {
+            const float x = f.getX() + rnd.nextFloat() * f.getWidth(), y = f.getY() + rnd.nextFloat() * f.getHeight();
+            g.setColour ((rnd.nextBool() ? juce::Colour (0xff7a5418) : juce::Colours::white).withAlpha (0.03f + rnd.nextFloat() * 0.04f));
+            g.fillRect (x, y, 0.8f, 0.8f);
+        }
+        for (int i = 0; i < 6; ++i)
+        {
+            const float rr = 10.0f + rnd.nextFloat() * 26.0f;
+            const auto c = juce::Point<float> (f.getX() + rnd.nextFloat() * f.getWidth(), f.getY() + rnd.nextFloat() * f.getHeight());
+            juce::ColourGradient stain (juce::Colour (0xff9c6a20).withAlpha (0.06f), c.x, c.y, juce::Colour (0xff9c6a20).withAlpha (0.0f), c.x + rr, c.y, true);
+            g.setGradientFill (stain);
+            g.fillEllipse (c.x - rr, c.y - rr, 2 * rr, 2 * rr);
+        }
     }
 
-    const float h = face.getHeight();
-    // geometria simetrica, como o medidor do BA-6A: pivo escondido abaixo da janela, no centro;
-    // 30 na ponta esquerda, 0 na ponta direita, titulo curvado acompanhando o arco
-    const juce::Point<float> pivot (face.getCentreX(), face.getBottom() + 0.62f * h);
-    const float Rs = 1.22f * h;
-    static constexpr float aSpan = 0.63f;                              // radianos para cada lado da vertical
-    static constexpr double kMax = 30.0, kLaw = 24.0;
-    // lei do medidor de corrente de catodo: comprimida no alto da escala, aberta perto de 0
-    auto frac  = [] (double v) { return (1.0 - std::pow (10.0, -v / kLaw)) / (1.0 - std::pow (10.0, -kMax / kLaw)); };
-    auto angle = [&] (double v) { return (float) (aSpan - 2.0 * aSpan * frac (v)); };
-    auto pt    = [&] (float R, float a) { return polar (pivot, R, a); };
-
-    // arco da escala, com as pontas dobradas para baixo
-    juce::Path arc;
-    arc.addCentredArc (pivot.x, pivot.y, Rs, Rs, 0.0f, -aSpan, aSpan, true);
-    g.setColour (kInk);
-    g.strokePath (arc, juce::PathStrokeType (1.5f));
-    for (float e : { -aSpan, aSpan })
-        g.drawLine ({ pt (Rs, e), pt (Rs - h * 0.07f, e) }, 1.5f);
-
-    // faixa vermelha (CHECK, 5..7 dB) logo abaixo do arco
-    juce::Path red;
-    red.addCentredArc (pivot.x, pivot.y, Rs - h * 0.03f, Rs - h * 0.03f, 0.0f, angle (7.0), angle (5.0), true);
-    g.setColour (juce::Colour (0xffd2322a));
-    g.strokePath (red, juce::PathStrokeType (h * 0.035f));
+    const MeterGeom m (f);
+    const float h = m.h;
 
     // texto curvado ao longo de um arco de raio R, centrado no angulo a0
     auto arcText = [&] (const juce::String& text, float R, float a0, float size, float spacing)
@@ -266,7 +487,7 @@ void VuMeter::paint (juce::Graphics& g)
         for (int i = 0; i < text.length(); ++i)
         {
             const float ac = a + 0.5f * w[i] / R;
-            const auto  c  = pt (R, ac);
+            const auto  c  = m.pt (R, ac);
             juce::Graphics::ScopedSaveState st (g);
             g.addTransform (juce::AffineTransform::rotation (ac, c.x, c.y));
             g.drawText (juce::String::charToString (text[i]), juce::Rectangle<float> (w[i] + 4.0f, size * 1.3f).withCentre (c),
@@ -275,38 +496,101 @@ void VuMeter::paint (juce::Graphics& g)
         }
     };
 
-    g.setColour (kInk);
+    // a tinta impressa fica um pouco translucida sobre o papel iluminado
+    const auto ink = kInk.withAlpha (0.9f);
+
+    // arco da escala, com as pontas dobradas para baixo
+    juce::Path arc;
+    arc.addCentredArc (m.pivot.x, m.pivot.y, m.Rs, m.Rs, 0.0f, -MeterGeom::aSpan, MeterGeom::aSpan, true);
+    g.setColour (ink);
+    g.strokePath (arc, juce::PathStrokeType (1.5f));
+    for (float e : { -MeterGeom::aSpan, MeterGeom::aSpan })
+        g.drawLine ({ m.pt (m.Rs, e), m.pt (m.Rs - h * 0.07f, e) }, 1.5f);
+
+    // faixa vermelha (CHECK, 5..7 dB) logo abaixo do arco
+    juce::Path red;
+    red.addCentredArc (m.pivot.x, m.pivot.y, m.Rs - h * 0.03f, m.Rs - h * 0.03f, 0.0f, m.angle (7.0), m.angle (5.0), true);
+    g.setColour (juce::Colour (0xe0c8302a));
+    g.strokePath (red, juce::PathStrokeType (h * 0.035f));
+
+    g.setColour (ink);
     for (int v : { 30, 20, 15, 10, 7, 5, 3, 1, 0 })
     {
-        const float a = angle (v);
-        g.drawLine ({ pt (Rs, a), pt (Rs + h * 0.065f, a) }, 1.5f);
-        arcText (juce::String (v), Rs + h * 0.13f, a, h * 0.085f, 0.0f);
+        const float a = m.angle (v);
+        g.drawLine ({ m.pt (m.Rs, a), m.pt (m.Rs + h * 0.065f, a) }, 1.5f);
+        arcText (juce::String (v), m.Rs + h * 0.13f, a, h * 0.085f, 0.0f);
     }
     for (int v : { 2, 4, 6, 8, 12, 25 })
-        g.drawLine ({ pt (Rs, angle (v)), pt (Rs + h * 0.035f, angle (v)) }, 1.0f);
+        g.drawLine ({ m.pt (m.Rs, m.angle (v)), m.pt (m.Rs + h * 0.035f, m.angle (v)) }, 1.0f);
 
-    arcText ("DB GAIN REDUCTION", Rs + h * 0.29f, 0.0f, h * 0.082f, 1.2f);
-    arcText ("CHECK", Rs - h * 0.12f, angle (6.0), h * 0.06f, 0.5f);
-    g.drawLine ({ pt (Rs, angle (2.0)), pt (Rs - h * 0.05f, angle (2.0)) }, 1.0f);
-    arcText ("HEATER", Rs - h * 0.12f, angle (2.0), h * 0.06f, 0.5f);
+    arcText ("DB GAIN REDUCTION", m.Rs + h * 0.29f, 0.0f, h * 0.082f, 1.2f);
+    arcText ("CHECK", m.Rs - h * 0.12f, m.angle (6.0), h * 0.06f, 0.5f);
+    g.drawLine ({ m.pt (m.Rs, m.angle (2.0)), m.pt (m.Rs - h * 0.05f, m.angle (2.0)) }, 1.0f);
+    arcText ("HEATER", m.Rs - h * 0.12f, m.angle (2.0), h * 0.06f, 0.5f);
 
-    // ponteiro (repousa no 0, a direita)
-    const float a = angle (pos);
-    g.setColour (juce::Colours::black.withAlpha (0.15f));
-    g.drawLine ({ pt (Rs * 0.4f, a).translated (3.0f, 2.0f), pt (Rs + h * 0.03f, a).translated (3.0f, 2.0f) }, 1.6f);
-    g.setColour (juce::Colour (0xff141414));
-    g.drawLine ({ pt (Rs * 0.4f, a), pt (Rs + h * 0.03f, a) }, 1.3f);
-    g.fillEllipse (juce::Rectangle<float> (h * 0.05f, h * 0.05f).withCentre (pt (Rs - h * 0.09f, a)));
-
-    // vinheta (luz mais fraca nas bordas) + reflexo do vidro
-    juce::ColourGradient vig (juce::Colours::transparentBlack, face.getCentreX(), face.getCentreY(),
-                              juce::Colours::black.withAlpha (0.18f), face.getX() - face.getWidth() * 0.1f, face.getY(), true);
+    // luz da lampada cai nas bordas
+    juce::ColourGradient vig (juce::Colours::transparentBlack, f.getCentreX(), f.getCentreY() + h * 0.1f,
+                              juce::Colour (0xff3a1c00).withAlpha (0.30f), f.getX() - f.getWidth() * 0.08f, f.getY(), true);
+    vig.addColour (0.55, juce::Colours::transparentBlack);
     g.setGradientFill (vig);
-    g.fillRect (face);
-    juce::ColourGradient glass (juce::Colours::white.withAlpha (0.16f), face.getX(), face.getY(),
-                                juce::Colours::white.withAlpha (0.0f), face.getX(), face.getY() + h * 0.5f, false);
-    g.setGradientFill (glass);
-    g.fillRect (face);
+    g.fillRect (f);
+}
+
+void VuMeter::paint (juce::Graphics& g)
+{
+    const float scale = juce::jmax (1.0f, (float) g.getInternalContext().getPhysicalPixelScaleFactor());
+    if (face.isNull() || std::abs (scale - faceScale) > 0.01f)
+        renderFace (scale);
+    g.setOpacity (1.0f);
+    g.drawImage (face, getLocalBounds().toFloat());
+
+    const auto b = getLocalBounds().toFloat();
+    const auto f = b.reduced (kBezel);
+    const float fr = b.getHeight() * 0.22f * 0.78f;
+    const MeterGeom m (f);
+    const float h = m.h;
+
+    juce::Graphics::ScopedSaveState ss (g);
+    {
+        juce::Path clip;
+        clip.addRoundedRectangle (f, fr);
+        g.reduceClipRegion (clip);
+    }
+
+    // ponteiro (repousa no 0, a direita), com sombra difusa no mostrador
+    const float a = m.angle (pos);
+    const auto p0 = m.pt (m.Rs * 0.4f, a), p1 = m.pt (m.Rs + h * 0.03f, a);
+    g.setColour (juce::Colours::black.withAlpha (0.07f));
+    g.drawLine ({ p0.translated (4.0f, 3.0f), p1.translated (4.0f, 3.0f) }, 3.2f);
+    g.setColour (juce::Colours::black.withAlpha (0.12f));
+    g.drawLine ({ p0.translated (3.0f, 2.0f), p1.translated (3.0f, 2.0f) }, 1.4f);
+    g.setColour (juce::Colour (0xff141414));
+    g.drawLine ({ p0, p1 }, 1.3f);
+    g.drawLine ({ m.pt (m.Rs - h * 0.16f, a), m.pt (m.Rs - h * 0.02f, a) }, 0.6f);
+    g.fillEllipse (juce::Rectangle<float> (h * 0.05f, h * 0.05f).withCentre (m.pt (m.Rs - h * 0.09f, a)));
+
+    // sombra da moldura sobre o mostrador (o vidro fica recuado)
+    juce::ColourGradient top (juce::Colours::black.withAlpha (0.38f), 0.0f, f.getY(), juce::Colours::transparentBlack, 0.0f, f.getY() + 16.0f, false);
+    g.setGradientFill (top);
+    g.fillRect (f);
+    juce::ColourGradient left (juce::Colours::black.withAlpha (0.18f), f.getX(), 0.0f, juce::Colours::transparentBlack, f.getX() + 10.0f, 0.0f, false);
+    g.setGradientFill (left);
+    g.fillRect (f);
+
+    // vidro: faixa de reflexo diagonal + brilho fino na quina de cima
+    juce::Path band;
+    band.startNewSubPath (f.getX() + f.getWidth() * 0.08f, f.getY());
+    band.lineTo (f.getX() + f.getWidth() * 0.34f, f.getY());
+    band.lineTo (f.getX() + f.getWidth() * 0.16f, f.getBottom());
+    band.lineTo (f.getX() - f.getWidth() * 0.10f, f.getBottom());
+    band.closeSubPath();
+    juce::ColourGradient glare (juce::Colours::white.withAlpha (0.20f), f.getX(), f.getY(), juce::Colours::white.withAlpha (0.0f), f.getX(), f.getBottom(), false);
+    g.setGradientFill (glare);
+    g.fillPath (band);
+    juce::ColourGradient sheen (juce::Colours::white.withAlpha (0.14f), f.getX(), f.getY(),
+                                juce::Colours::white.withAlpha (0.0f), f.getX(), f.getY() + h * 0.4f, false);
+    g.setGradientFill (sheen);
+    g.fillRect (f);
 }
 
 //==============================================================================
@@ -410,12 +694,15 @@ void PanelButton::paint (juce::Graphics& g)
     const float d = juce::jmin (b.getWidth(), b.getHeight()) - 10.0f;
     auto btn = juce::Rectangle<float> (d, d).withCentre (b.getCentre().translated (0.0f, 2.0f));
 
-    // anel cromado
-    g.setColour (juce::Colours::black.withAlpha (0.35f));
-    g.fillEllipse (btn.translated (1.0f, 2.5f));
-    juce::ColourGradient chrome (juce::Colour (0xffeeeeea), btn.getX(), btn.getY(), juce::Colour (0xff6a6a66), btn.getRight(), btn.getBottom(), false);
+    // anel cromado, com sombra macia no painel
+    softShadowEllipse (g, btn, 0.5f, 6, { 1, 3 });
+    juce::ColourGradient chrome (juce::Colour (0xfff4f4f0), btn.getX(), btn.getY(), juce::Colour (0xff5e5e5a), btn.getRight(), btn.getBottom(), false);
+    chrome.addColour (0.45, juce::Colour (0xffb8b8b2));
+    chrome.addColour (0.55, juce::Colour (0xff8a8a85));
     g.setGradientFill (chrome);
     g.fillEllipse (btn);
+    g.setColour (juce::Colours::black.withAlpha (0.45f));
+    g.drawEllipse (btn, 0.8f);
 
     // lente / botao
     auto lens = btn.reduced (d * 0.17f);
@@ -423,15 +710,23 @@ void PanelButton::paint (juce::Graphics& g)
     {
         if (on)
         {
-            juce::ColourGradient lit (lampOn.brighter (0.6f), lens.getCentreX(), lens.getCentreY(), lampOn.darker (0.3f), lens.getX(), lens.getY(), true);
+            // halo da lampada no painel em volta do anel
+            juce::ColourGradient halo (lampOn.withAlpha (0.35f), btn.getCentreX(), btn.getCentreY(),
+                                       lampOn.withAlpha (0.0f), btn.getCentreX() + d * 0.85f, btn.getCentreY(), true);
+            g.setGradientFill (halo);
+            g.fillEllipse (btn.expanded (d * 0.35f));
+            juce::ColourGradient lit (juce::Colours::white.interpolatedWith (lampOn, 0.35f), lens.getCentreX(), lens.getCentreY(),
+                                      lampOn.darker (0.35f), lens.getX(), lens.getY(), true);
+            lit.addColour (0.45, lampOn.brighter (0.3f));
             g.setGradientFill (lit);
             g.fillEllipse (lens);
-            g.setColour (lampOn.withAlpha (0.25f));
-            g.fillEllipse (btn.expanded (4.0f));
         }
         else
         {
-            g.setColour (lampOn.darker (2.2f).withSaturation (0.35f));
+            // lente apagada: vidro colorido escuro, com a cor ainda visivel no fundo
+            juce::ColourGradient dark (lampOn.darker (1.2f).withSaturation (0.45f), lens.getCentreX(), lens.getBottom() - lens.getHeight() * 0.2f,
+                                       lampOn.darker (3.0f).withSaturation (0.3f), lens.getCentreX(), lens.getY(), true);
+            g.setGradientFill (dark);
             g.fillEllipse (lens);
         }
     }
@@ -448,90 +743,9 @@ void PanelButton::paint (juce::Graphics& g)
 }
 
 //==============================================================================
-void ServiceCover::mouseDown (const juce::MouseEvent& e)
-{
-    if (! open || e.y <= kTabH)
-        if (onToggle) onToggle (! open);
-}
-
-void ServiceCover::paint (juce::Graphics& g)
-{
-    auto b = getLocalBounds().toFloat().reduced (1.0f);
-    auto screw = [&] (juce::Point<float> pnt)
-    {
-        juce::ColourGradient head (juce::Colour (0xffd9d8d2), pnt.x - 2.5f, pnt.y - 2.5f, juce::Colour (0xff6a6a66), pnt.x + 3.0f, pnt.y + 3.0f, false);
-        g.setGradientFill (head);
-        g.fillEllipse (pnt.x - 4.0f, pnt.y - 4.0f, 8.0f, 8.0f);
-        g.setColour (juce::Colour (0xff3a3a36));
-        g.drawLine (pnt.x - 2.8f, pnt.y - 1.0f, pnt.x + 2.8f, pnt.y + 1.0f, 1.0f);
-    };
-
-    if (! open)
-    {
-        // placa fechada: chapa um tom mais clara, chanfrada, 4 parafusos e puxador serrilhado
-        g.setColour (juce::Colours::black.withAlpha (0.35f));
-        g.fillRoundedRectangle (b.translated (1.5f, 2.5f), 5.0f);
-        juce::ColourGradient plate (kPanelA.brighter (0.12f), b.getX(), b.getY(), kPanelB.darker (0.05f), b.getX(), b.getBottom(), false);
-        g.setGradientFill (plate);
-        g.fillRoundedRectangle (b, 5.0f);
-        g.setColour (juce::Colours::white.withAlpha (0.35f));
-        g.drawRoundedRectangle (b.reduced (1.0f), 4.0f, 1.0f);
-        g.setColour (juce::Colours::black.withAlpha (0.45f));
-        g.drawRoundedRectangle (b, 5.0f, 1.0f);
-        for (auto pnt : { juce::Point<float> (b.getX() + 10, b.getY() + 10), juce::Point<float> (b.getRight() - 10, b.getY() + 10),
-                          juce::Point<float> (b.getX() + 10, b.getBottom() - 10), juce::Point<float> (b.getRight() - 10, b.getBottom() - 10) })
-            screw (pnt);
-
-        g.setFont (makeFont (13.0f, juce::Font::bold));
-        auto txt = b.withSizeKeepingCentre (b.getWidth(), 18.0f).translated (0.0f, -12.0f);
-        g.setColour (juce::Colours::white.withAlpha (0.3f));
-        g.drawText ("PREAMP  ADJ.", txt.translated (0.0f, 1.0f), juce::Justification::centred, false);
-        g.setColour (kEngrave);
-        g.drawText ("PREAMP  ADJ.", txt, juce::Justification::centred, false);
-        g.setFont (makeFont (9.5f, juce::Font::bold));
-        g.drawText ("6J7  STAGE  -  OPEN", txt.translated (0.0f, 16.0f), juce::Justification::centred, false);
-
-        auto pull = juce::Rectangle<float> (44.0f, 9.0f).withCentre ({ b.getCentreX(), b.getBottom() - 12.0f });
-        juce::ColourGradient chrome (juce::Colour (0xfff0f0ec), 0.0f, pull.getY(), juce::Colour (0xff6c6c68), 0.0f, pull.getBottom(), false);
-        g.setGradientFill (chrome);
-        g.fillRoundedRectangle (pull, 3.0f);
-        g.setColour (juce::Colour (0xff4a4a46));
-        for (float x = pull.getX() + 4.0f; x < pull.getRight() - 2.0f; x += 3.0f)
-            g.drawLine (x, pull.getY() + 2.0f, x, pull.getBottom() - 2.0f, 0.7f);
-        return;
-    }
-
-    // aberta: compartimento rebaixado
-    auto well = b.withTrimmedTop ((float) kTabH);
-    juce::ColourGradient cav (kPanelB.darker (0.9f), well.getX(), well.getY(), kPanelB.darker (0.45f), well.getX(), well.getBottom(), false);
-    g.setGradientFill (cav);
-    g.fillRoundedRectangle (well, 4.0f);
-    juce::ColourGradient lip (juce::Colours::black.withAlpha (0.55f), well.getX(), well.getY(), juce::Colours::transparentBlack, well.getX(), well.getY() + 14.0f, false);
-    g.setGradientFill (lip);
-    g.fillRoundedRectangle (well, 4.0f);
-    g.setColour (juce::Colours::black.withAlpha (0.6f));
-    g.drawRoundedRectangle (well, 4.0f, 1.0f);
-
-    // tampa basculada para cima, vista de topo (aba para fechar)
-    auto tab = b.withHeight ((float) kTabH - 2.0f);
-    juce::ColourGradient edge (kPanelA.brighter (0.2f), 0.0f, tab.getY(), kPanelB, 0.0f, tab.getBottom(), false);
-    g.setGradientFill (edge);
-    g.fillRoundedRectangle (tab, 3.0f);
-    g.setColour (juce::Colours::black.withAlpha (0.4f));
-    g.drawRoundedRectangle (tab, 3.0f, 0.8f);
-    g.setColour (kEngrave);
-    g.setFont (makeFont (10.0f, juce::Font::bold));
-    g.drawText ("CLOSE", tab, juce::Justification::centred, false);
-}
-
-//==============================================================================
 VariMuEditor::VariMuEditor (VariMuAudioProcessor& p)
     : juce::AudioProcessorEditor (&p), proc (p), meter (p.grDb),
       timeKnob (*p.apvts.getParameter ("mode"), *p.apvts.getParameter ("bal")),
-      bigButton (*p.apvts.getParameter ("big"), "PREAMP", "PREAMP", true),
-      bigModeButton (*p.apvts.getParameter ("bigse"), "push-pull", "single-end", false),
-      hotButton (*p.apvts.getParameter ("hot"), "HOT", "HOT", true, juce::Colour (0xffff5a3c)),
-      fastButton (*p.apvts.getParameter ("fast"), "FAST ATK", "FAST ATK", true, juce::Colour (0xff6fb8ff)),
       bypassButton (*p.apvts.getParameter ("bypass"), "BYPASS", "BYPASS", true, juce::Colour (0xffffd84a))
 {
     auto setup = [this] (juce::Slider& s, const juce::String& name, const juce::String& plate, const juce::String& suffix, int decimals)
@@ -555,7 +769,7 @@ VariMuEditor::VariMuEditor (VariMuAudioProcessor& p)
     setup (outSlider, "OUTPUT",     "-24|-16|-8|0|+8|+16|+24",   " dB", 1);
     setup (satSlider, "GRID DRIVE", "",                          " %",  0);
     satSlider.getProperties().set ("trim", true);
-    thrSlider.setDoubleClickReturnValue (true, varimu::cfg::kVergeDbFS);
+    thrSlider.setDoubleClickReturnValue (true, 0.0);
 
     inAtt  = std::make_unique<SliderAttachment> (proc.apvts, "input",  inSlider);
     thrAtt = std::make_unique<SliderAttachment> (proc.apvts, "threshold", thrSlider);
@@ -564,25 +778,8 @@ VariMuEditor::VariMuEditor (VariMuAudioProcessor& p)
 
     addAndMakeVisible (meter);
     addAndMakeVisible (timeKnob);
-    addAndMakeVisible (cover);
-    addChildComponent (bigButton);
-    addChildComponent (bigModeButton);
-    addChildComponent (hotButton);
-    addAndMakeVisible (fastButton);
     addAndMakeVisible (bypassButton);
-    cover.setMouseCursor (juce::MouseCursor::PointingHandCursor);
-    cover.onToggle = [this] (bool o) { setCoverOpen (o); };
-    // a posicao da tampa e salva junto com a sessao (propriedade do estado, nao e parametro automatizavel)
-    setCoverOpen ((bool) proc.apvts.state.getProperty ("coverOpen", false));
     setSize (800, 450);
-}
-
-void VariMuEditor::setCoverOpen (bool open)
-{
-    cover.setOpen (open);
-    for (auto* b : { &bigButton, &bigModeButton, &hotButton })
-        b->setVisible (open);
-    proc.apvts.state.setProperty ("coverOpen", open, nullptr);
 }
 
 VariMuEditor::~VariMuEditor()
@@ -599,35 +796,44 @@ namespace
     const float kKnobX[4] = { 140.0f, 272.0f, 528.0f, 660.0f };
     constexpr float kKnobY = 368.0f, kPlateR = 66.0f;
 
-    void drawPanel (juce::Graphics& g, juce::Rectangle<float> r)
+    // uma porta do painel: chapa martelada + chanfro (luz em cima, sombra embaixo)
+    void drawPanel (juce::Graphics& g, juce::Rectangle<float> r, juce::Rectangle<float> whole, float scale, int seed)
     {
-        juce::ColourGradient bg (kPanelA, r.getX(), r.getY(), kPanelB, r.getX(), r.getBottom(), false);
-        g.setGradientFill (bg);
-        g.fillRect (r);
+        drawHammertone (g, r, whole, scale, seed);
+        g.setColour (juce::Colours::white.withAlpha (0.30f));
+        g.fillRect (r.getX(), r.getY(), r.getWidth(), 1.0f);
+        g.setColour (juce::Colours::white.withAlpha (0.12f));
+        g.fillRect (r.getX(), r.getY() + 1.0f, r.getWidth(), 1.0f);
+        g.fillRect (r.getX(), r.getY(), 1.0f, r.getHeight());
+        g.setColour (juce::Colours::black.withAlpha (0.30f));
+        g.fillRect (r.getX(), r.getBottom() - 1.0f, r.getWidth(), 1.0f);
+        g.fillRect (r.getRight() - 1.0f, r.getY(), 1.0f, r.getHeight());
+    }
 
-        // textura martelada
-        juce::Random rnd (1957);
-        for (int i = 0; i < (int) (r.getWidth() * r.getHeight() / 9.0f); ++i)
+    // desgaste: brilho de uso em volta dos knobs (dedos polem a tinta) e riscos finos
+    void drawWear (juce::Graphics& g, juce::Point<float> c, float R, int seed)
+    {
+        juce::ColourGradient rub (juce::Colours::white.withAlpha (0.0f), c.x, c.y, juce::Colours::white.withAlpha (0.0f), c.x + R * 1.35f, c.y, true);
+        rub.addColour (0.72, juce::Colours::white.withAlpha (0.05f));
+        g.setGradientFill (rub);
+        g.fillEllipse (c.x - R * 1.35f, c.y - R * 1.35f, 2.7f * R, 2.7f * R);
+        juce::Random rnd (seed);
+        for (int i = 0; i < 7; ++i)
         {
-            const float x = r.getX() + rnd.nextFloat() * r.getWidth();
-            const float y = r.getY() + rnd.nextFloat() * r.getHeight();
-            const float s = 1.0f + rnd.nextFloat() * 2.2f;
-            g.setColour ((rnd.nextBool() ? juce::Colours::white : juce::Colours::black).withAlpha (0.025f + rnd.nextFloat() * 0.03f));
-            g.fillEllipse (x, y, s, s);
+            const float a = rnd.nextFloat() * juce::MathConstants<float>::twoPi, r0 = R * (1.03f + rnd.nextFloat() * 0.2f);
+            juce::Path scr;
+            scr.addCentredArc (c.x, c.y, r0, r0, 0.0f, a, a + 0.15f + rnd.nextFloat() * 0.35f, true);
+            g.setColour (juce::Colours::white.withAlpha (0.07f + rnd.nextFloat() * 0.06f));
+            g.strokePath (scr, juce::PathStrokeType (0.6f));
         }
-        // reflexo metalico em diagonal
-        juce::ColourGradient sheen (juce::Colours::white.withAlpha (0.0f), r.getX(), r.getY(),
-                                    juce::Colours::white.withAlpha (0.10f), r.getCentreX(), r.getCentreY(), false);
-        sheen.addColour (1.0, juce::Colours::white.withAlpha (0.0f));
-        g.setGradientFill (sheen);
-        g.fillRect (r);
     }
 
     void drawHinge (juce::Graphics& g, float x0, float x1, float y)
     {
         auto r = juce::Rectangle<float> (x0, y - 5.0f, x1 - x0, 10.0f);
-        g.setColour (juce::Colours::black.withAlpha (0.3f));
-        g.fillRoundedRectangle (r.translated (0.0f, 2.0f), 4.0f);
+        juce::Path sh;
+        sh.addRoundedRectangle (r, 4.0f);
+        softShadow (g, sh, 0.45f, 4, { 0, 2 });
         juce::ColourGradient chrome (juce::Colour (0xfff2f2ee), 0.0f, r.getY(), juce::Colour (0xff77777a), 0.0f, r.getBottom(), false);
         g.setGradientFill (chrome);
         g.fillRoundedRectangle (r, 4.0f);
@@ -637,10 +843,49 @@ namespace
         g.drawRoundedRectangle (r, 4.0f, 0.8f);
     }
 
+    // lampada piloto (sempre acesa, como a de "power" do painel): espelha o BYPASS do outro lado
+    void drawPilotLamp (juce::Graphics& g, juce::Point<float> centre)
+    {
+        drawTape (g, juce::Rectangle<float> (84.0f, 18.0f).withCentre (centre.translated (0.0f, -28.0f)), "power", -0.006f);
+        const float d = 46.0f;
+        auto btn = juce::Rectangle<float> (d, d).withCentre (centre.translated (0.0f, 12.0f));
+        const juce::Colour lamp (0xffff9a3c);
+        softShadowEllipse (g, btn, 0.5f, 6, { 1, 3 });
+        juce::ColourGradient halo (lamp.withAlpha (0.30f), btn.getCentreX(), btn.getCentreY(),
+                                   lamp.withAlpha (0.0f), btn.getCentreX() + d * 0.85f, btn.getCentreY(), true);
+        g.setGradientFill (halo);
+        g.fillEllipse (btn.expanded (d * 0.35f));
+        juce::ColourGradient chrome (juce::Colour (0xfff4f4f0), btn.getX(), btn.getY(), juce::Colour (0xff5e5e5a), btn.getRight(), btn.getBottom(), false);
+        chrome.addColour (0.45, juce::Colour (0xffb8b8b2));
+        chrome.addColour (0.55, juce::Colour (0xff8a8a85));
+        g.setGradientFill (chrome);
+        g.fillEllipse (btn);
+        g.setColour (juce::Colours::black.withAlpha (0.45f));
+        g.drawEllipse (btn, 0.8f);
+        // lente facetada (joia) acesa
+        auto lens = btn.reduced (d * 0.17f);
+        juce::ColourGradient lit (juce::Colours::white.interpolatedWith (lamp, 0.35f), lens.getCentreX(), lens.getCentreY(),
+                                  lamp.darker (0.4f), lens.getX(), lens.getY(), true);
+        lit.addColour (0.45, lamp.brighter (0.25f));
+        g.setGradientFill (lit);
+        g.fillEllipse (lens);
+        g.setColour (juce::Colours::black.withAlpha (0.18f));
+        const auto lc = lens.getCentre();
+        for (int i = 0; i < 8; ++i)
+        {
+            const float a = (float) i * juce::MathConstants<float>::twoPi / 8.0f;
+            g.drawLine ({ polar (lc, lens.getWidth() * 0.2f, a), polar (lc, lens.getWidth() * 0.5f, a) }, 0.6f);
+        }
+        g.drawEllipse (lens.reduced (lens.getWidth() * 0.3f), 0.6f);
+        g.setColour (juce::Colours::black.withAlpha (0.7f));
+        g.drawEllipse (lens, 1.0f);
+        g.setColour (juce::Colours::white.withAlpha (0.4f));
+        g.fillEllipse (lens.withSizeKeepingCentre (lens.getWidth() * 0.35f, lens.getHeight() * 0.2f).translated (-lens.getWidth() * 0.12f, -lens.getHeight() * 0.22f));
+    }
+
     void drawBadge (juce::Graphics& g, juce::Point<float> c, float r)
     {
-        g.setColour (juce::Colours::black.withAlpha (0.35f));
-        g.fillEllipse (c.x - r + 1.5f, c.y - r + 3.0f, 2 * r, 2 * r);
+        softShadowEllipse (g, { c.x - r, c.y - r, 2 * r, 2 * r }, 0.45f, 5, { 1, 3 });
         juce::ColourGradient chrome (juce::Colour (0xfff4f4f0), c.x - r, c.y - r, juce::Colour (0xff6d6d6a), c.x + r, c.y + r, false);
         g.setGradientFill (chrome);
         g.fillEllipse (c.x - r, c.y - r, 2 * r, 2 * r);
@@ -651,33 +896,41 @@ namespace
         g.setColour (juce::Colour (0xffe8e4da));
         g.setFont (makeFont (e * 0.62f, juce::Font::bold | juce::Font::italic));
         g.drawText ("6SK7", juce::Rectangle<float> (2 * e, e).withCentre (c), juce::Justification::centred, false);
+        // reflexo do esmalte
+        juce::ColourGradient gl (juce::Colours::white.withAlpha (0.35f), c.x, c.y - e, juce::Colours::white.withAlpha (0.0f), c.x, c.y, false);
+        g.setGradientFill (gl);
+        g.fillEllipse (c.x - e * 0.8f, c.y - e * 0.95f, 1.6f * e, e);
     }
 }
 
 void VariMuEditor::paint (juce::Graphics& g)
 {
-    if (background.isNull() || background.getWidth() != getWidth() || background.getHeight() != getHeight())
+    const float scale = juce::jmax (1.0f, (float) g.getInternalContext().getPhysicalPixelScaleFactor());
+    if (background.isNull() || std::abs (scale - backgroundScale) > 0.01f
+        || background.getWidth() != juce::roundToInt (getWidth() * scale))
     {
-        background = juce::Image (juce::Image::RGB, getWidth(), getHeight(), true);
+        backgroundScale = scale;
+        background = juce::Image (juce::Image::RGB, juce::roundToInt (getWidth() * scale), juce::roundToInt (getHeight() * scale), true);
         juce::Graphics bg (background);
+        bg.addTransform (juce::AffineTransform::scale (scale));
         const auto full = getLocalBounds().toFloat();
 
-        drawPanel (bg, full.withBottom (kSeamY));
-        drawPanel (bg, full.withTop (kSeamY + 3.0f));
+        drawPanel (bg, full.withBottom (kSeamY), full, scale, 1957);
+        drawPanel (bg, full.withTop (kSeamY + 3.0f), full, scale, 1941);
 
         // fresta entre as duas portas do painel
-        bg.setColour (juce::Colour (0xff3b3b37));
+        bg.setColour (juce::Colour (0xff141808));
         bg.fillRect (0.0f, kSeamY, full.getWidth(), 3.0f);
-        bg.setColour (juce::Colours::white.withAlpha (0.25f));
-        bg.drawHorizontalLine ((int) kSeamY + 3, 0.0f, full.getWidth());
-        bg.setColour (juce::Colours::black.withAlpha (0.25f));
-        bg.drawHorizontalLine ((int) kSeamY - 1, 0.0f, full.getWidth());
 
         drawHinge (bg, 98.0f, 285.0f, kSeamY + 12.0f);
         drawHinge (bg, 510.0f, 700.0f, kSeamY + 12.0f);
 
         drawBadge (bg, { 118.0f, 62.0f }, 19.0f);
+        drawPilotLamp (bg, { 118.0f, 150.0f });
         drawBadge (bg, { 682.0f, 62.0f }, 19.0f);
+
+        for (int i = 0; i < 4; ++i)
+            drawWear (bg, { kKnobX[i], kKnobY }, kPlateR, 300 + i);
 
         // fitas dos knobs
         const char* tapes[4] = { "in", "thresh", "time", "out" };
@@ -689,38 +942,31 @@ void VariMuEditor::paint (juce::Graphics& g)
         // gravacao central
         bg.setFont (makeFont (17.0f, juce::Font::bold));
         auto title = juce::Rectangle<float> (220.0f, 24.0f).withCentre ({ 400.0f, kKnobY - 52.0f });
-        bg.setColour (juce::Colours::white.withAlpha (0.28f));
-        bg.drawText ("VARI-MU  6SK7", title.translated (0.0f, 1.0f), juce::Justification::centred, false);
-        bg.setColour (kEngrave);
-        bg.drawText ("VARI-MU  6SK7", title, juce::Justification::centred, false);
+        drawEngraved (bg, "VARI-MU  6SK7", title);
         bg.setFont (makeFont (10.5f, juce::Font::bold));
-        bg.drawText ("LEVELING  AMPLIFIER", title.translated (0.0f, 20.0f), juce::Justification::centred, false);
+        drawEngraved (bg, "LEVELING  AMPLIFIER", title.translated (0.0f, 20.0f));
 
         // rotulo do trimpot de Grid Drive
         drawTape (bg, juce::Rectangle<float> (78.0f, 18.0f).withCentre ({ 400.0f, kKnobY - 2.0f }), "grid drive", 0.006f);
         bg.setFont (makeFont (9.5f, juce::Font::bold));
-        bg.setColour (kEngrave);
-        bg.drawText ("0", juce::Rectangle<float> (20.0f, 12.0f).withCentre ({ 372.0f, kKnobY + 58.0f }), juce::Justification::centred, false);
-        bg.drawText ("100", juce::Rectangle<float> (24.0f, 12.0f).withCentre ({ 428.0f, kKnobY + 58.0f }), juce::Justification::centred, false);
+        drawEngraved (bg, "0", juce::Rectangle<float> (20.0f, 12.0f).withCentre ({ 372.0f, kKnobY + 58.0f }));
+        drawEngraved (bg, "100", juce::Rectangle<float> (24.0f, 12.0f).withCentre ({ 428.0f, kKnobY + 58.0f }));
 
-        // parafusos
-        for (auto pnt : { juce::Point<float> (14, 14), juce::Point<float> (full.getWidth() - 14, 14),
-                          juce::Point<float> (14, full.getHeight() - 14), juce::Point<float> (full.getWidth() - 14, full.getHeight() - 14) })
-        {
-            juce::ColourGradient head (juce::Colour (0xffd9d8d2), pnt.x - 3.0f, pnt.y - 3.0f,
-                                       juce::Colour (0xff6a6a66), pnt.x + 4.0f, pnt.y + 4.0f, false);
-            bg.setGradientFill (head);
-            bg.fillEllipse (pnt.x - 5.0f, pnt.y - 5.0f, 10.0f, 10.0f);
-            bg.setColour (juce::Colour (0xff3a3a36));
-            bg.drawLine (pnt.x - 3.4f, pnt.y - 1.2f, pnt.x + 3.4f, pnt.y + 1.2f, 1.2f);
-        }
+        // parafusos (cantos e fixacao das portas)
+        const float W = full.getWidth(), H = full.getHeight();
+        const juce::Point<float> screws[] = { { 14, 14 }, { W - 14, 14 }, { 14, H - 14 }, { W - 14, H - 14 },
+                                              { 14, kSeamY - 14 }, { W - 14, kSeamY - 14 }, { 400, 14 } };
+        const float slots[] = { 0.3f, 1.9f, 2.6f, 0.9f, 1.4f, 0.1f, 2.2f };
+        for (int i = 0; i < (int) std::size (screws); ++i)
+            drawScrew (bg, screws[i], 5.0f, slots[i]);
     }
-    g.drawImageAt (background, 0, 0);
+    g.setOpacity (1.0f);
+    g.drawImage (background, getLocalBounds().toFloat());
 }
 
 void VariMuEditor::resized()
 {
-    meter.setBounds (juce::Rectangle<int> (330, 186).withCentre ({ 400, 128 }));
+    meter.setBounds (juce::Rectangle<int> (340, 194).withCentre ({ 400, 128 }));
 
     auto knob = [] (int i) { return juce::Rectangle<int> ((int) (2 * kPlateR), (int) (2 * kPlateR)).withCentre ({ (int) kKnobX[i], (int) kKnobY }); };
     inSlider.setBounds  (knob (0));
@@ -729,14 +975,6 @@ void VariMuEditor::resized()
     timeKnob.setBounds  (knob (2));
     outSlider.setBounds (knob (3));
 
-    const int bw = 92, bh = 76, by = 140;
-    juce::ignoreUnused (bw);
-    const auto coverR = juce::Rectangle<int> (18, 100, 212, 112);
-    cover.setBounds (coverR);
-    const int sw = 66, y0 = coverR.getY() + ServiceCover::kTabH + 8;
-    bigButton.setBounds     (coverR.getX() + 7,            y0, sw, bh);
-    bigModeButton.setBounds (coverR.getX() + 7 + sw,       y0, sw, bh);
-    hotButton.setBounds     (coverR.getX() + 7 + 2 * sw,   y0, sw, bh);
-    fastButton.setBounds    (572, by, 92, bh);
-    bypassButton.setBounds  (668, by, 92, bh);
+    // BYPASS a direita do medidor, sob o emblema (a esquerda fica a lampada piloto, desenhada no fundo)
+    bypassButton.setBounds (juce::Rectangle<int> (92, 76).withCentre ({ 682, 150 }));
 }

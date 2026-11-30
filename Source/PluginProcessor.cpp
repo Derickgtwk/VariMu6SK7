@@ -17,14 +17,14 @@ juce::AudioProcessorValueTreeState::ParameterLayout VariMuAudioProcessor::create
         NormalisableRange<float> (0.0f, 100.0f, 0.1f), 0.0f,
         AudioParameterFloatAttributes().withLabel ("%")));
 
-    // THRESHOLD: nivel de pico (dBFS) onde a limitacao comeca. Parametro novo (versao 2); o padrao (-12 dBFS)
-    // e o verge fixo das versoes anteriores, entao sessoes antigas abrem com o mesmo som.
+    // THRESHOLD: nivel de pico (dBFS) onde a limitacao comeca. Padrao 0 dBFS. Sessoes da v1.0 (sem este
+    // parametro) abrem em -12 dBFS, o verge fixo daquela versao (ver setStateInformation).
     p.push_back (std::make_unique<AudioParameterFloat> (
         ParameterID { "threshold", 2 }, "Threshold",
-        NormalisableRange<float> (-36.0f, 0.0f, 0.1f), (float) varimu::cfg::kVergeDbFS,
+        NormalisableRange<float> (-36.0f, 0.0f, 0.1f), 0.0f,
         AudioParameterFloatAttributes().withLabel ("dBFS")));
 
-    // ganho de saida (depois do detector e do BIG)
+    // ganho de saida (depois do detector)
     p.push_back (std::make_unique<AudioParameterFloat> (
         ParameterID { "output", 1 }, "Output",
         NormalisableRange<float> (-24.0f, 24.0f, 0.1f), 0.0f,
@@ -35,18 +35,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout VariMuAudioProcessor::create
         ParameterID { "mode", 1 }, "Time Constant",
         StringArray { "RCA BA-6A single", "RCA BA-6A dual", "GE BA-5A auto" }, 1));
 
-    // PREAMP: estagio de amplificacao com 6J7 (liga/desliga) e topologia (false = push-pull, true = single-ended)
-    p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "big", 1 }, "Preamp", false));
-    p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "bigse", 1 }, "Preamp Single-Ended", false));
-    // HOT: mais excursao de grid na 6J7 do BIG (mais saturacao)
-    p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "hot", 1 }, "Hot", false));
-
     // BAL-LIM: ligado (BAL) corta o sidechain; as 6SK7 seguem no caminho do sinal sem compressao
     p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "bal", 1 }, "Bal-Lim", false));
-
-    // FAST ATK: attack ~3x mais rapido (faixa do Fairchild 660/670, ~0,2 ms) e pico inicial menor.
-    // Parametro novo (versao 2): sessoes antigas nao o tem e abrem com ele desligado (som igual).
-    p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "fast", 2 }, "Fast Attack", false));
 
     // BYPASS: tambem exposto ao host como parametro de bypass (getBypassParameter). Sinal seco com a mesma
     // latencia do processado e crossfade de 10 ms, sem estalo ao ligar/desligar.
@@ -66,12 +56,8 @@ VariMuAudioProcessor::VariMuAudioProcessor()
     thrParam    = apvts.getRawParameterValue ("threshold");
     bypassParam = apvts.getRawParameterValue ("bypass");
     outputParam = apvts.getRawParameterValue ("output");
-    bigParam    = apvts.getRawParameterValue ("big");
-    bigSeParam  = apvts.getRawParameterValue ("bigse");
-    hotParam    = apvts.getRawParameterValue ("hot");
     balParam    = apvts.getRawParameterValue ("bal");
     modeParam   = apvts.getRawParameterValue ("mode");
-    fastParam   = apvts.getRawParameterValue ("fast");
 }
 
 bool VariMuAudioProcessor::isBusesLayoutSupported (const BusesLayout& l) const
@@ -101,9 +87,7 @@ void VariMuAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock
 
     core.setSaturation ((double) satParam->load() * 0.01);
     core.setThreshold ((double) thrParam->load());
-    core.setBig (bigParam->load() > 0.5f, bigSeParam->load() > 0.5f, hotParam->load() > 0.5f);
     core.setBalance (balParam->load() > 0.5f);
-    core.setFastAttack (fastParam->load() > 0.5f);
     core.prepare (sampleRate * 2.0);
     currentMode = juce::jlimit (0, 2, juce::roundToInt (modeParam->load()));
     core.setMode (currentMode);
@@ -131,9 +115,7 @@ void VariMuAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     if (mode != currentMode) { currentMode = mode; core.setMode (mode); }
     core.setSaturation ((double) satParam->load() * 0.01);
     core.setThreshold ((double) thrParam->load());
-    core.setBig (bigParam->load() > 0.5f, bigSeParam->load() > 0.5f, hotParam->load() > 0.5f);
     core.setBalance (balParam->load() > 0.5f);
-    core.setFastAttack (fastParam->load() > 0.5f);
 
     // ---- BYPASS: guarda o sinal seco atrasado pela latencia ------------------
     if (dryBlock.getNumSamples() < ns) dryBlock.setSize (2, ns, false, false, true);
@@ -179,7 +161,7 @@ void VariMuAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     }
     oversampler->processSamplesDown (sub);
 
-    // ---- OUTPUT (ganho depois do detector e do BIG) ---------------------------
+    // ---- OUTPUT (ganho depois do detector) ---------------------------
     outGain.setTargetValue (juce::Decibels::decibelsToGain (outputParam->load()));
     for (int i = 0; i < ns; ++i)
     {
@@ -210,7 +192,19 @@ void VariMuAudioProcessor::setStateInformation (const void* data, int sizeInByte
 {
     if (auto xml = getXmlFromBinary (data, sizeInBytes))
         if (xml->hasTagName (apvts.state.getType()))
-            apvts.replaceState (juce::ValueTree::fromXml (*xml));
+        {
+            auto state = juce::ValueTree::fromXml (*xml);
+
+            // Sessoes da v1.0 nao tem "threshold": o limiar era fixo em -12 dBFS. Mantem o som delas.
+            if (! state.getChildWithProperty ("id", "threshold").isValid())
+            {
+                juce::ValueTree thr ("PARAM");
+                thr.setProperty ("id", "threshold", nullptr);
+                thr.setProperty ("value", (float) varimu::cfg::kVergeDbFS, nullptr);
+                state.appendChild (thr, nullptr);
+            }
+            apvts.replaceState (state);
+        }
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()

@@ -83,28 +83,10 @@ namespace cfg
     constexpr TimeSet kBa5aAuto { VM_DIODE_K_5A, 0.5085606, 0.6762242, 0.1774139, 4.6797499, 0.0 };
 
     // DC block (acoplamento por capacitor/trafo ideal). 1 Hz: -0,01 dB em 20 Hz (resposta plana na banda
-    // de audio); com 5 Hz caia -0,27 dB em 20 Hz (-0,53 dB com o PREAMP, que tem um segundo DC block)
+    // de audio); com 5 Hz caia -0,27 dB em 20 Hz
     constexpr double kDcBlockHz      = 1.0;
 
-    // ---- BIG: estagio de amplificacao com 6J7 (pentodo sharp-cutoff), fora do laco do AGC --------------
-    // Ancoras RCA (Vp 250 V, Vg2 100 V, Vg1 -3 V): Ip = 2,0 mA, gm = 1225 uS, rp = 1 Mohm
-    constexpr double kJ7Ip           = 2.0e-3;
-    constexpr double kJ7Gm           = 1.225e-3;
-    constexpr double kJ7Rp           = 1.0e6;
-    constexpr double kJ7KneeV        = 45.0;      // joelho do pentodo (Vp, V): corrente cai abaixo disso
-    constexpr double kJ7Soft         = 0.5;       // suavidade do corte de grid (V)
-    constexpr double kBigBplus       = 250.0;     // B+ (V)
-    constexpr double kBigLoadOhms    = 50000.0;   // carga de placa por valvula (ponto quiescente ~150 V)
-    constexpr double kBigBiasV       = 3.0;       // bias de grid (V negativos), cap de catodo ideal
-    constexpr double kBigGridPeakAtVerge = 1.0;   // V de pico no grid no verge (define o quanto o estagio "trabalha")
-    constexpr double kBigHotDb       = 4.0;       // HOT: +dB de excursao de grid no 6J7 (ganho de sinal pequeno inalterado)
     constexpr double kBalSec         = 0.008;     // BAL-LIM: rampa ao cortar/religar o sidechain (evita estalo)
-    constexpr double kBigMixSec      = 0.008;     // crossfade ao ligar/desligar e ao trocar PP/SE
-
-    // FAST ATK: multiplica a constante do diodo (K). BA-6A = 0,6 ms; Fairchild 660/670 (TC1/TC2) = 0,2 ms -> x3.
-    // Medido (test/fast_attack_test.cpp, degrau +15 dB a 5 kHz): t63 261 us -> 68 us; sobra de pico em 1 ms
-    // cai de +3,2 para +1,7 dB e em 2 ms de +1,7 para +0,8 dB acima do nivel final
-    constexpr double kFastAttackK    = 3.0;
 }
 
 // ---------------------------------------------------------------------------
@@ -233,98 +215,6 @@ inline double gridConduction (double v)
 }
 
 // ---------------------------------------------------------------------------
-//  Estagio BIG: 6J7 com carga resistiva. Sem memoria (sem capacitancias) -> a curva de
-//  transferencia Vp(Vg1) e resolvida uma vez (reta de carga + pentodo) e pre-tabelada.
-//    Ip(Vg1,Vp) = K (softplus((Vg1+Vc)/s) s)^1,5 * tanh(Vp/Vk) * (1 + (Vp-250)/(rp Ip0))
-// ---------------------------------------------------------------------------
-struct Pentode6J7Table
-{
-    static constexpr double vMin = -24.0, vMax = 4.0, h = 0.005;
-    std::vector<double> vp;
-
-    void build (double kScale, double vcShift)
-    {
-        // K e Vc a partir de Ip e gm em Vg1 = -3 V  (Ip ~ K e^1,5, gm = 1,5 K e^0,5  ->  e = 1,5 Ip/gm)
-        const double e0 = 1.5 * cfg::kJ7Ip / cfg::kJ7Gm;
-        const double Vc = e0 + 3.0 + vcShift;
-        const double K  = kScale * cfg::kJ7Ip / (e0 * std::sqrt (e0));
-        const double lambda = 1.0 / (cfg::kJ7Rp * cfg::kJ7Ip);
-
-        const int n = (int) std::lround ((vMax - vMin) / h) + 2;
-        vp.assign ((size_t) n, 0.0);
-        for (int i = 0; i < n; ++i)
-        {
-            const double vg = vMin + h * i;
-            const double e  = TubeTable::softplus ((vg + Vc) / cfg::kJ7Soft) * cfg::kJ7Soft;
-            const double I0 = K * e * std::sqrt (e);
-
-            auto f = [&] (double ip)
-            {
-                const double v = cfg::kBigBplus - cfg::kBigLoadOhms * ip;
-                return I0 * std::tanh (std::max (v, 0.0) / cfg::kJ7KneeV) * (1.0 + lambda * (v - 250.0)) - ip;
-            };
-            double lo = 0.0, hi = cfg::kBigBplus / cfg::kBigLoadOhms;
-            for (int it = 0; it < 60; ++it)
-            {
-                const double mid = 0.5 * (lo + hi);
-                (f (mid) > 0.0 ? lo : hi) = mid;
-            }
-            vp[(size_t) i] = cfg::kBigBplus - cfg::kBigLoadOhms * 0.5 * (lo + hi);
-        }
-    }
-
-    inline double at (double vg) const
-    {
-        vg = std::min (std::max (vg, vMin), vMax - 2.0 * h);
-        const double x = (vg - vMin) / h;
-        const int    i = (int) x;
-        const double t = x - i;
-        return vp[(size_t) i] * (1.0 - t) + vp[(size_t) i + 1] * t;
-    }
-};
-
-class Big6J7
-{
-public:
-    void prepare (double verge)
-    {
-        const double m = cfg::kTubeMismatch;
-        tabA.build (1.0, 0.0);
-        tabB.build (1.0 + 0.025 * m, 0.10 * m);
-
-        vq = -cfg::kBigBiasV;
-        const double d = 0.01;
-        gA  = -(tabA.at (vq + d) - tabA.at (vq - d)) / (2.0 * d);     // ganho de tensao de cada valvula (V/V)
-        gB  = -(tabB.at (vq + d) - tabB.at (vq - d)) / (2.0 * d);
-        vpQA = tabA.at (vq);
-        vpQB = tabB.at (vq);
-        scale = cfg::kBigGridPeakAtVerge / verge;                      // V de grid por unidade digital
-    }
-
-    // single-ended: uma 6J7, polaridade preservada, ganho de sinal pequeno = 1
-    inline double singleEnded (double x, double drive = 1.0) const
-    {
-        const double v = x * scale * drive;
-        return (vpQA - tabA.at (gridConduction (vq + v))) / (gA * scale * drive);
-    }
-
-    // push-pull: duas 6J7 em oposicao, saida diferencial ideal (pares se cancelam, resta o descasamento)
-    inline double pushPull (double x, double drive = 1.0) const
-    {
-        const double v  = x * scale * drive;
-        const double p1 = tabA.at (gridConduction (vq + v));
-        const double p2 = tabB.at (gridConduction (vq - v));
-        return (p2 - p1 - (vpQB - vpQA)) / ((gA + gB) * scale * drive);
-    }
-
-    double stageGain() const { return gA; }
-
-private:
-    Pentode6J7Table tabA, tabB;
-    double vq = -3.0, gA = 50.0, gB = 50.0, vpQA = 150.0, vpQB = 150.0, scale = 1.0;
-};
-
-// ---------------------------------------------------------------------------
 //  Compressor (ate 2 canais, detector linkado)
 // ---------------------------------------------------------------------------
 class VariMuCore
@@ -352,9 +242,6 @@ public:
         drive = driveTarget;
 
         dcA = std::exp (-2.0 * 3.14159265358979323846 * cfg::kDcBlockHz / fs);
-        big.prepare (verge);
-        bigA = 1.0 - std::exp (-dt / cfg::kBigMixSec);
-        bigMix = bigTarget;  seMix = seTarget;  hotDrive = hotTarget;
         balA = 1.0 - std::exp (-dt / cfg::kBalSec);  balMix = balTarget;
         reset();
     }
@@ -371,22 +258,12 @@ public:
         driveTarget = std::pow (10.0, cfg::kSatMaxDb * s01 / 20.0);
     }
 
-    // BIG: liga/desliga o estagio 6J7; singleEnded=false -> push-pull
-    // hot = true -> +kBigHotDb de excursao de grid no estagio (mais saturacao, mesmo ganho de sinal pequeno)
-    void setBig (bool on, bool singleEnded, bool hot = false)
-    {
-        bigTarget = on ? 1.0 : 0.0;
-        seTarget  = singleEnded ? 1.0 : 0.0;
-        hotTarget = hot ? std::pow (10.0, cfg::kBigHotDb / 20.0) : 1.0;
-    }
-
     // BAL-LIM: bal = true corta o sidechain (detector desligado, tensao de AGC -> 0): a 6SK7 continua no
     // caminho do sinal, em repouso (bias -3 V, ganho unitario), com Grid Drive, descasamento etc.
     void setBalance (bool bal) { balTarget = bal ? 1.0 : 0.0; }
 
     // 0 = RCA BA-6A single, 1 = RCA BA-6A dual, 2 = GE BA-5A release automatico
-    // FAST: attack mais rapido (detector com mais corrente de carga), pico inicial menor
-    void setFastAttack (bool on) { setAttackScale (on ? cfg::kFastAttackK : 1.0); }
+    // escala da corrente de carga do detector (1 = BA-6A original)
     void setAttackScale (double k) { attackScale = k; }
 
     void setMode (int m) { ts = (m == 0) ? cfg::kBa6aSingle : (m == 2) ? cfg::kBa5aAuto : cfg::kBa6aDual; }
@@ -394,7 +271,7 @@ public:
     void reset()
     {
         v1 = v2 = vEff = 0.0;
-        for (int c = 0; c < 2; ++c) { hpX[c] = hpY[c] = 0.0; hp2X[c] = hp2Y[c] = 0.0; }
+        for (int c = 0; c < 2; ++c) hpX[c] = hpY[c] = 0.0;
     }
 
     // processa 1 amostra (sobreamostrada) de 'n' canais, no lugar
@@ -459,30 +336,6 @@ public:
         v1 = std::max (0.0, std::min (v1 + dv1, 110.0));
         v2 = std::max (0.0, std::min (v2 + dv2, 110.0));
 
-        // ---- BIG (6J7), depois do ponto de tomada do detector --------------
-        bigMix += bigA * (bigTarget - bigMix);
-        seMix  += bigA * (seTarget  - seMix);
-        hotDrive += bigA * (hotTarget - hotDrive);
-        if (bigTarget < 0.5 && bigMix < 1e-5) bigMix = 0.0;
-        if (bigMix > 0.0)
-        {
-            for (int c = 0; c < n; ++c)
-            {
-                const double yd = x[c];
-                double yB;
-                if (seMix < 1e-5)            yB = big.pushPull (yd, hotDrive);
-                else if (seMix > 1.0 - 1e-5) yB = big.singleEnded (yd, hotDrive);
-                else                         yB = (1.0 - seMix) * big.pushPull (yd, hotDrive) + seMix * big.singleEnded (yd, hotDrive);
-
-                const double yh = dcA * (hp2Y[c] + yB - hp2X[c]);   // tira o DC da retificacao do estagio
-                hp2X[c] = yB;  hp2Y[c] = yh;
-                x[c] = yd + bigMix * (yh - yd);
-            }
-        }
-        else
-        {
-            for (int c = 0; c < 2; ++c) hp2X[c] = hp2Y[c] = 0.0;
-        }
     }
 
     // reducao de ganho instantanea (dB, >= 0) a partir do bias de grade atual
@@ -512,9 +365,5 @@ private:
     double attackScale = 1.0;
     double hpX[2] = { 0, 0 }, hpY[2] = { 0, 0 };
 
-    Big6J7 big;
-    double bigTarget = 0.0, seTarget = 0.0, bigMix = 0.0, seMix = 0.0, bigA = 0.01;
-    double hotTarget = 1.0, hotDrive = 1.0;
-    double hp2X[2] = { 0, 0 }, hp2Y[2] = { 0, 0 };
 };
 } // namespace varimu

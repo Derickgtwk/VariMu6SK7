@@ -22,12 +22,16 @@ public:
     explicit VuMeter (std::atomic<float>& grSource);
     ~VuMeter() override { stopTimer(); }
     void paint (juce::Graphics&) override;
+    void resized() override { face = {}; }
 
 private:
     void timerCallback() override;
+    void renderFace (float scale);
 
     std::atomic<float>& source;
     double pos = 0.0, vel = 0.0, lastDrawn = -1.0;
+    juce::Image face;                    // moldura + mostrador + escala, cacheados (so o ponteiro e o vidro sao redesenhados)
+    float faceScale = 0.0f;
 };
 
 //==============================================================================
@@ -76,23 +80,6 @@ private:
 };
 
 //==============================================================================
-// Tampa de servico parafusada: fechada esconde os ajustes (PREAMP, PP/SE, HOT); um clique abre.
-// Aberta, vira um compartimento rebaixado com uma aba no topo para fechar.
-class ServiceCover : public juce::Component
-{
-public:
-    std::function<void (bool)> onToggle;
-    void setOpen (bool o) { open = o; repaint(); }
-    bool isOpen() const { return open; }
-    void paint (juce::Graphics&) override;
-    void mouseDown (const juce::MouseEvent&) override;
-    static constexpr int kTabH = 18;
-
-private:
-    bool open = false;
-};
-
-//==============================================================================
 class VariMuEditor : public juce::AudioProcessorEditor
 {
 public:
@@ -109,12 +96,11 @@ private:
     KnobLookAndFeel lnf;
     VuMeter meter;
     StepKnob timeKnob;
-    ServiceCover cover;
-    PanelButton bigButton, bigModeButton, hotButton, fastButton, bypassButton;
-    void setCoverOpen (bool open);
+    PanelButton bypassButton;
     juce::Slider inSlider, thrSlider, outSlider, satSlider;
     std::unique_ptr<SliderAttachment> inAtt, thrAtt, outAtt, satAtt;
-    juce::Image background;
+    juce::Image background;              // painel renderizado na resolucao fisica da tela
+    float backgroundScale = 0.0f;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VariMuEditor)
 };

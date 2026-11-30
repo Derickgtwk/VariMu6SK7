@@ -57,12 +57,8 @@ private:
     int ringPos = 0, ringLen = 1, latency = 0;
     juce::SmoothedValue<float> bypassMix;
     std::atomic<float>* outputParam = nullptr;
-    std::atomic<float>* bigParam    = nullptr;
-    std::atomic<float>* bigSeParam  = nullptr;
-    std::atomic<float>* hotParam    = nullptr;
     std::atomic<float>* balParam    = nullptr;
     std::atomic<float>* modeParam   = nullptr;
-    std::atomic<float>* fastParam   = nullptr;
     int currentMode = -1;
 
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> inGain, outGain;

@@ -2,13 +2,11 @@
 #include "PluginProcessor.h"
 #include <cstdio>
 
-static double gainAt (double fs, double f, bool big)
+static double gainAt (double fs, double f)
 {
     VariMuAudioProcessor p;
     p.setPlayConfigDetails (1, 1, fs, 512);
     p.prepareToPlay (fs, 512);
-    auto* b = p.apvts.getParameter ("big");
-    b->setValueNotifyingHost (big ? 1.0f : 0.0f);
     const int B = 512;
     const double a = 0.01;
     const int settle = (int) (fs * std::max (2.0, 30.0 / f)), meas = (int) (fs * std::max (1.0, 20.0 / f));
@@ -34,9 +32,9 @@ int main()
     juce::ScopedJuceInitialiser_GUI init;
     for (double fs : { 44100.0, 48000.0, 96000.0 })
     {
-        std::printf ("fs = %.0f Hz\n      Hz     normal    PREAMP\n", fs);
+        std::printf ("fs = %.0f Hz\n      Hz     ganho\n", fs);
         for (double f : { 10.0, 20.0, 50.0, 100.0, 1000.0, 5000.0, 10000.0, 15000.0, 18000.0, 20000.0 })
             if (f < 0.47 * fs)
-                std::printf ("%8.0f   %+7.3f   %+7.3f dB\n", f, gainAt (fs, f, false), gainAt (fs, f, true));
+                std::printf ("%8.0f   %+7.3f dB\n", f, gainAt (fs, f));
     }
 }
