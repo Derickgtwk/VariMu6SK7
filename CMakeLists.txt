@@ -58,6 +58,8 @@ if(VARIMU_BUILD_TESTS)
         juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags)
     add_executable(fast_attack_test test/fast_attack_test.cpp)
     target_include_directories(fast_attack_test PRIVATE Source)
+    add_executable(ba6a_spec_test test/ba6a_spec_test.cpp)
+    target_include_directories(ba6a_spec_test PRIVATE Source)
     add_executable(snapshot test/snapshot.cpp)
     target_include_directories(snapshot PRIVATE Source)
     target_link_libraries(snapshot PRIVATE VariMu6SK7

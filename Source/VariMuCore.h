@@ -37,23 +37,28 @@ namespace cfg
     constexpr double kSatSmoothSec   = 0.02;      // suavizacao do knob
 
     // Descasamento entre as duas 6SK7 (BA-6A nao exige selecao de valvulas).
-    // 0 = par perfeitamente casado; 1 = descasamento leve tipico. Gera 2a harmonica
-    // residual e o "thump" quando o AGC muda de valor.
-    constexpr double kTubeMismatch   = 1.0;
+    // 0 = par perfeitamente casado; 1 = +2,5 % de emissao e 0,12 V de corte. Gera 2a harmonica
+    // residual e o "thump" quando o AGC muda de valor. 0,3 bate com a folha do BA-6A (relacao
+    // sinal/thump 21 dB minimo, 26 dB tipico, valvulas nao selecionadas, +5 e +10 dB acima do verge).
+    constexpr double kTubeMismatch   = 0.3;
 
     // Detector 6H6 + delay
-    constexpr double kDelayVolts     = 30.0;      // tensao de delay do diodo (V) no verge
+    // tensao de delay do diodo (V) no verge. Define o ganho do laco: com 40 V, 20 dB acima do verge a saida
+    // sobe 2,0 dB, como na folha do BA-6A ("20 dB into 2 dB"); com 30 V subia 2,5 dB
+    constexpr double kDelayVolts     = 40.0;
 
     // ---- Modos de constante de tempo -----------------------------------------
     // Rede RC (C1 normalizado = 1, tempos em segundos):
     //   C1 (rapido) com R1 para o terra; C2 (lento) acoplado por R2 ao no do C1;
     //   invR3 = condutancia de descarga propria de C2 (0 = so descarrega via R2).
     //   K = constante do diodo [1/(s*V^0.5)] -> define o attack.
+    //   Com o delay em 40 V (antes 30 V) o K cai por (30/40)^1,5 para manter a mesma dinamica de attack
+    //   (a corrente de carga e K * (excesso)^1,5 e o excesso cresce na proporcao do delay): 68 -> 44, 300 -> 195.
 #ifndef VM_DIODE_K
- #define VM_DIODE_K 68.0
+ #define VM_DIODE_K 44.0
 #endif
 #ifndef VM_DIODE_K_5A
- #define VM_DIODE_K_5A 300.0
+ #define VM_DIODE_K_5A 195.0
 #endif
     struct TimeSet { double K, R1, R2, invR3, C2; };
 
@@ -101,7 +106,8 @@ namespace cfg
 struct TubeTable
 {
     static constexpr int    kSections = 9;
-    static constexpr double kVc[kSections] = { 3.2, 5.0, 7.5, 10.5, 14.0, 19.0, 25.0, 32.0, 41.0 };
+    // ultima secao em 39 V: gm(-35 V) = 10 uS como na folha da RCA (com 41 V dava 12 uS)
+    static constexpr double kVc[kSections] = { 3.2, 5.0, 7.5, 10.5, 14.0, 19.0, 25.0, 32.0, 39.0 };
     static constexpr double kA [kSections] = { 3.950812e-04, 1.891048e-04, 1.692438e-04, 8.183948e-05,
                                                5.275156e-05, 2.062727e-05, 7.812141e-06, 7.263121e-07,
                                                3.339777e-06 };

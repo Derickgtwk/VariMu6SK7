@@ -9,7 +9,7 @@ Modelo "folha em branco" inspirado no RCA BA-6A: amplificadores, transformadores
 | Parte | Modelo |
 |---|---|
 | Célula de ganho | par **push-pull de 6SK7** (remote cutoff, o primo sem top-cap da 6K7). Ip(Vg1) = soma de 9 seções Child-Langmuir com cortes diferentes (grid de passo variável), pré-tabelada em Hermite. Âncoras do datasheet: Ip(−3 V)=9,2 mA, gm(−3 V)=2,0 mS, gm(−35 V)≈10 µS |
-| Descasamento | as duas válvulas não são idênticas (BA-6A não exige seleção): +2,5 % de emissão e 0,12 V de corte. Gera H2 residual e o "thump" quando o AGC muda. `cfg::kTubeMismatch = 0` deixa o par perfeito |
+| Descasamento | as duas válvulas não são idênticas (BA-6A não exige seleção): descasamento leve (`kTubeMismatch = 0,3`: +0,75 % de emissão e 36 mV de corte), calibrado pela folha do BA-6A: relação sinal/thump 21 dB mínimo / 26 dB típico com válvulas não selecionadas (medido: 28,1 dB a +5 dB e 23,7 dB a +10 dB acima do verge). Gera H2 residual e o "thump" quando o AGC muda. `cfg::kTubeMismatch = 0` deixa o par perfeito |
 | Detector | 6H6 em onda completa, linkado L/R, com **tensão de delay** e lei `i = K·v^1,5`; olha a **saída** (laço realimentado, como o BA-6A) |
 | Tempos | chave de 3 modos (abaixo), sobre a mesma rede RC de 2 nós: C1 rápido (+R1) e C2 lento acoplado por R2 (opcionalmente com descarga própria R3) |
 | Sem controles | sem attack, release, ratio, threshold nem NFB |
@@ -44,7 +44,17 @@ Modelo "folha em branco" inspirado no RCA BA-6A: amplificadores, transformadores
 Processa a 2× (FIR fase linear, latência informada ao host). Estéreo linkado ou mono.
 
 ## Medições (1 kHz)
-* Calibração (`test/dsp_test.cpp`): 20 dB acima do verge → ~2,5 dB na saída (spec BA-6A: 20 dB em 2 dB); THD ~0,6 % a 13 dB de GR.
+* Calibração contra a folha do RCA BA-6A (`test/ba6a_spec_test.cpp`):
+
+  | | BA-6A (folha) | modelo |
+  |---|---|---|
+  | 20 dB acima do verge | saída sobe 2 dB | 2,06 dB |
+  | THD com 10 dB de GR | < 0,75 % | 0,33 % |
+  | THD com 15 dB de GR | < 1,0 % | 0,86 % |
+  | Sinal/thump (+5 / +10 dB) | 21 dB mín., 26 dB típico | 28,1 / 23,7 dB |
+  | gm da 6SK7 em −35 V | 10 µS | 9,9 µS |
+
+  Delay do 6H6 em 40 V (antes 30 V, que dava 2,5 dB de subida), K do diodo reescalado para manter o attack.
 * Grid Drive (`test/sat_test.cpp`, modo dual): THD no verge 0,03 % / 0,18 % / 0,49 % com 0 / 50 / 100 %; a +10 dB acima do verge 0,27 % / 1,7 % / 10 % (quase tudo 3ª harmônica).
 * PREAMP (`test/big_test.cpp`, excursão base 1,0 V, no verge): push-pull 1,2 % THD, single-ended 3,0 % (H2 dominante). Com HOT: push-pull 3,5 % (H3), single-ended 4,7 % (H2 3,4 % + H3 3,2 %).
 * Modos de tempo (`test/mode_test.cpp`), BAL-LIM (`test/bal_test.cpp`) e processador completo (`test/proc_test.cpp`).

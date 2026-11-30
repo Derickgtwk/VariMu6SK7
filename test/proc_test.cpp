@@ -52,9 +52,9 @@ int main()
     for (double fs : { 44100.0, 48000.0, 96000.0 })
     {
         double o = run (2, fs, 15.0f, 0.0f, -12.0f, 12.0, gr, lat);
-        std::printf ("fs=%6.0f  stereo  in+15 sig-12 (=+15 acima do verge): out %.2f dBFS (esperado ~ -9.99), GR %.2f dB (esp. ~13.4), latencia %d amostras\n", fs, o, gr, lat);
+        std::printf ("fs=%6.0f  stereo  in+15 sig-12 (=+15 acima do verge): out %.2f dBFS (esperado ~ -10.3), GR %.2f dB (esp. ~13.5), latencia %d amostras\n", fs, o, gr, lat);
     }
-    { double o = run (1, 48000.0, 15.0f, 0.0f, -12.0f, 12.0, gr, lat); std::printf ("mono    in+15 sat 0: out %.2f dBFS (esperado ~ -10.0), GR %.2f\n", o, gr); }
+    { double o = run (1, 48000.0, 15.0f, 0.0f, -12.0f, 12.0, gr, lat); std::printf ("mono    in+15 sat 0: out %.2f dBFS (esperado ~ -10.3), GR %.2f\n", o, gr); }
     { double o = run (2, 48000.0, 0.0f, 0.0f, -30.0f, 3.0, gr, lat);  std::printf ("abaixo do verge (-30 dBFS): out %.2f dBFS (esperado ~ -30.0), GR %.2f\n", o, gr); }
     { double o = run (2, 48000.0, 15.0f, 0.0f, -12.0f, 12.0, gr, lat, 2); std::printf ("modo BA-5A: out %.2f dBFS, GR %.2f dB\n", o, gr); }
     { double o = run (2, 48000.0, 0.0f, 100.0f, -12.0f, 6.0, gr, lat, 1); std::printf ("sat 100 %% no verge (in 0, sig -12): out %.2f dBFS, GR %.2f dB\n", o, gr); }
