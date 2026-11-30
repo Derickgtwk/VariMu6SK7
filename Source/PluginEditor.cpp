@@ -194,7 +194,7 @@ void VuMeter::timerCallback()
         vel += acc * dt;
         pos += vel * dt;
     }
-    pos = juce::jlimit (0.0, 24.0, pos);
+    pos = juce::jlimit (0.0, 32.0, pos);
 
     if (std::abs (pos - lastDrawn) > 0.004)
     {
@@ -229,54 +229,74 @@ void VuMeter::paint (juce::Graphics& g)
     }
 
     const float h = face.getHeight();
-    const juce::Point<float> pivot (face.getCentreX(), face.getBottom() + 0.95f * h);
-    const float Rs = 1.42f * h;
-    constexpr float aL = -0.58f, aR = 0.47f;                   // radianos a partir da vertical
-    // escala do medidor original: comprimida perto de 20 dB, aberta perto de 0
-    auto frac  = [] (double v) { return (1.0 - std::pow (10.0, -v / 20.0)) / 0.9; };
-    auto angle = [&] (double v) { return (float) (aR - (aR - aL) * frac (v)); };
+    // geometria simetrica, como o medidor do BA-6A: pivo escondido abaixo da janela, no centro;
+    // 30 na ponta esquerda, 0 na ponta direita, titulo curvado acompanhando o arco
+    const juce::Point<float> pivot (face.getCentreX(), face.getBottom() + 0.62f * h);
+    const float Rs = 1.22f * h;
+    constexpr float aSpan = 0.63f;                              // radianos para cada lado da vertical
+    constexpr double kMax = 30.0, kLaw = 24.0;
+    // lei do medidor de corrente de catodo: comprimida no alto da escala, aberta perto de 0
+    auto frac  = [] (double v) { return (1.0 - std::pow (10.0, -v / kLaw)) / (1.0 - std::pow (10.0, -kMax / kLaw)); };
+    auto angle = [&] (double v) { return (float) (aSpan - 2.0 * aSpan * frac (v)); };
     auto pt    = [&] (float R, float a) { return polar (pivot, R, a); };
 
-    // arco
+    // arco da escala, com as pontas dobradas para baixo
     juce::Path arc;
-    arc.addCentredArc (pivot.x, pivot.y, Rs, Rs, 0.0f, angle (22.0), angle (0.0) + 0.03f, true);
+    arc.addCentredArc (pivot.x, pivot.y, Rs, Rs, 0.0f, -aSpan, aSpan, true);
     g.setColour (kInk);
-    g.strokePath (arc, juce::PathStrokeType (1.4f));
+    g.strokePath (arc, juce::PathStrokeType (1.5f));
+    for (float e : { -aSpan, aSpan })
+        g.drawLine ({ pt (Rs, e), pt (Rs - h * 0.07f, e) }, 1.5f);
 
-    // faixa vermelha (5..7 dB)
+    // faixa vermelha (CHECK, 5..7 dB) logo abaixo do arco
     juce::Path red;
-    red.addCentredArc (pivot.x, pivot.y, Rs + 3.0f, Rs + 3.0f, 0.0f, angle (7.0), angle (5.0), true);
+    red.addCentredArc (pivot.x, pivot.y, Rs - h * 0.03f, Rs - h * 0.03f, 0.0f, angle (7.0), angle (5.0), true);
     g.setColour (juce::Colour (0xffd2322a));
-    g.strokePath (red, juce::PathStrokeType (5.0f));
+    g.strokePath (red, juce::PathStrokeType (h * 0.035f));
 
-    g.setFont (makeFont (h * 0.085f, juce::Font::bold));
-    for (int v : { 20, 15, 10, 7, 5, 3, 1, 0 })
+    // texto curvado ao longo de um arco de raio R, centrado no angulo a0
+    auto arcText = [&] (const juce::String& text, float R, float a0, float size, float spacing)
+    {
+        const auto font = makeFont (size, juce::Font::bold);
+        g.setFont (font);
+        juce::Array<float> w;
+        float total = 0.0f;
+        for (auto ch : text) { const float cw = juce::GlyphArrangement::getStringWidth (font, juce::String::charToString (ch)) + spacing; w.add (cw); total += cw; }
+        float a = a0 - 0.5f * total / R;
+        for (int i = 0; i < text.length(); ++i)
+        {
+            const float ac = a + 0.5f * w[i] / R;
+            const auto  c  = pt (R, ac);
+            juce::Graphics::ScopedSaveState st (g);
+            g.addTransform (juce::AffineTransform::rotation (ac, c.x, c.y));
+            g.drawText (juce::String::charToString (text[i]), juce::Rectangle<float> (w[i] + 4.0f, size * 1.3f).withCentre (c),
+                        juce::Justification::centred, false);
+            a += w[i] / R;
+        }
+    };
+
+    g.setColour (kInk);
+    for (int v : { 30, 20, 15, 10, 7, 5, 3, 1, 0 })
     {
         const float a = angle (v);
-        g.setColour (kInk);
-        g.drawLine ({ pt (Rs, a), pt (Rs + h * 0.07f, a) }, 1.4f);
-        g.drawText (juce::String (v), juce::Rectangle<float> (h * 0.16f, h * 0.1f).withCentre (pt (Rs + h * 0.13f, a)),
-                    juce::Justification::centred, false);
+        g.drawLine ({ pt (Rs, a), pt (Rs + h * 0.065f, a) }, 1.5f);
+        arcText (juce::String (v), Rs + h * 0.13f, a, h * 0.085f, 0.0f);
     }
-    for (int v : { 2, 4, 6, 8, 12 })
-    {
-        const float a = angle (v);
-        g.drawLine ({ pt (Rs, a), pt (Rs + h * 0.04f, a) }, 1.0f);
-    }
+    for (int v : { 2, 4, 6, 8, 12, 25 })
+        g.drawLine ({ pt (Rs, angle (v)), pt (Rs + h * 0.035f, angle (v)) }, 1.0f);
 
-    // legenda em arco simples (centrada no alto)
-    g.setFont (makeFont (h * 0.085f, juce::Font::bold));
-    g.drawText ("DB GAIN REDUCTION", face.withHeight (h * 0.16f).translated (0.0f, h * 0.06f),
-                juce::Justification::centred, false);
+    arcText ("DB GAIN REDUCTION", Rs + h * 0.29f, 0.0f, h * 0.082f, 1.2f);
+    arcText ("CHECK", Rs - h * 0.12f, angle (6.0), h * 0.06f, 0.5f);
+    g.drawLine ({ pt (Rs, angle (2.0)), pt (Rs - h * 0.05f, angle (2.0)) }, 1.0f);
+    arcText ("HEATER", Rs - h * 0.12f, angle (2.0), h * 0.06f, 0.5f);
 
-    // ponteiro
+    // ponteiro (repousa no 0, a direita)
     const float a = angle (pos);
     g.setColour (juce::Colours::black.withAlpha (0.15f));
-    g.drawLine ({ pt (Rs * 0.5f, a).translated (3.0f, 2.0f), pt (Rs + h * 0.02f, a).translated (3.0f, 2.0f) }, 1.6f);
+    g.drawLine ({ pt (Rs * 0.4f, a).translated (3.0f, 2.0f), pt (Rs + h * 0.03f, a).translated (3.0f, 2.0f) }, 1.6f);
     g.setColour (juce::Colour (0xff141414));
-    g.drawLine ({ pt (Rs * 0.5f, a), pt (Rs + h * 0.02f, a) }, 1.3f);
-    const auto tip = pt (Rs - h * 0.07f, a);
-    g.fillEllipse (juce::Rectangle<float> (h * 0.045f, h * 0.045f).withCentre (tip));
+    g.drawLine ({ pt (Rs * 0.4f, a), pt (Rs + h * 0.03f, a) }, 1.3f);
+    g.fillEllipse (juce::Rectangle<float> (h * 0.05f, h * 0.05f).withCentre (pt (Rs - h * 0.09f, a)));
 
     // vinheta (luz mais fraca nas bordas) + reflexo do vidro
     juce::ColourGradient vig (juce::Colours::transparentBlack, face.getCentreX(), face.getCentreY(),

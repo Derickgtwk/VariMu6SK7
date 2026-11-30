@@ -39,7 +39,7 @@ Modelo "folha em branco" inspirado no RCA BA-6A: amplificadores, transformadores
 * **PREAMP** (botão com lâmpada): liga um estágio de amplificação com **6J7** (pentodo sharp-cutoff, Vp 250 V, Vg2 100 V, Ip 2 mA, gm 1225 µS, rp 1 MΩ), carga de 50 kΩ, bias −3 V, ganho de sinal pequeno normalizado para 1. Fica **depois** do ponto de tomada do detector (fora do laço do AGC), então ligar/desligar não muda o comportamento da compressão.
 * **6J7 PUSH-PULL / SINGLE-ENDED** (botão ao lado): *push-pull* = duas 6J7 em oposição com saída diferencial ideal (pares se cancelam, sobra 3ª e um pouco de 2ª do descasamento); *single-ended* = uma 6J7 (2ª harmônica dominante).
 * **HOT** (botão com lâmpada vermelha): aumenta um pouco a saturação da 6J7 do PREAMP: **+4 dB** de excursão de grid (`kBigHotDb`), ganho de sinal pequeno inalterado. Só tem efeito com o PREAMP ligado.
-* **VU**: redução de ganho 0–20 dB, balística VU (2ª ordem, 300 ms). O ponteiro **repousa à direita (0 dB) e anda para trás** (esquerda) conforme a redução aumenta; a zona vermelha (15–20 dB) fica à esquerda. Moldura e mostrador com cantos arredondados.
+* **VU**: redução de ganho 0–30 dB (escala simétrica do medidor do BA-6A, com CHECK e HEATER), balística VU (2ª ordem, 300 ms). O ponteiro **repousa à direita (0 dB) e anda para trás** (esquerda) conforme a redução aumenta; a zona vermelha (15–20 dB) fica à esquerda. Moldura e mostrador com cantos arredondados.
 * **Visual**: painel dourado champanhe escovado (estilo Raytheon RL-10), botões e knobs escuros. `test/snapshot.cpp` renderiza a janela para PNG sem abrir host.
 
 Processa a 2× (FIR fase linear, latência informada ao host). Estéreo linkado ou mono.
