@@ -1,4 +1,4 @@
-// Renderiza o editor para PNG (offscreen) para conferir o visual: ./snapshot saida.png [input_dB] [tampa_aberta 0/1]
+// Renderiza o editor para PNG (offscreen) para conferir o visual: ./snapshot saida.png [input_dB] [threshold_dBFS]
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include <cstdio>
@@ -12,7 +12,7 @@ int main (int argc, char** argv)
 
     auto setParam = [&] (const char* id, float v) { auto* prm = p.apvts.getParameter (id); prm->setValueNotifyingHost (prm->convertTo0to1 (v)); };
     setParam ("input", argc > 2 ? (float) std::atof (argv[2]) : 12.0f);
-    setParam ("big", 1.0f);
+    setParam ("threshold", argc > 3 ? (float) std::atof (argv[3]) : -12.0f);
 
     juce::AudioBuffer<float> buf (2, 512);
     juce::MidiBuffer midi;
@@ -25,7 +25,6 @@ int main (int argc, char** argv)
     }
     std::printf ("GR atual: %.2f dB\n", p.grDb.load());
 
-    if (argc > 3) p.apvts.state.setProperty ("coverOpen", std::atoi (argv[3]) != 0, nullptr);   // 3o arg: tampa aberta (1)
     std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
     auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
     juce::File out (argc > 1 ? argv[1] : "snap.png");
