@@ -37,7 +37,7 @@ namespace cfg
     // Com o AGC a corrente de tela cai e a tensao de tela sobe, o que pede mais tensao de controle para o
     // mesmo GR (o efeito classico das vari-mu). Correntes escalam como (Vg2/100)^1,5 * I(Vg1 * 100/Vg2).
     constexpr double kScreenRestV    = 103.0;
-    constexpr double kScreenSupplyV  = 128.0;     // Thevenin da alimentacao de tela (ajustado pela fig. 4 do manual)
+    constexpr double kScreenSupplyV  = 140.0;     // Thevenin da alimentacao de tela (ajustado pela fig. 4 do manual com a curva GE)
     constexpr double kGridPeakAtVerge= 0.30;      // V de pico por grid (push-pull) no verge
 
     // Controle de SATURACAO: aumenta a excursao de sinal no grid das 6SK7 (sem mudar o verge nem o ganho
@@ -90,17 +90,26 @@ namespace cfg
 }
 
 // ---------------------------------------------------------------------------
-//  Curva Ip(Vg1) da 6SK7: soma de secoes Child-Langmuir com cortes diferentes
-//  (equivale ao grid de passo variavel -> corte remoto). Pre-tabelada (Hermite).
+//  Curva Ip(Vg1) da 6SK7: grid de passo variavel = distribuicao continua de cortes. Cada secao segue
+//  Child-Langmuir (i ~ (Vg1 + Vc)^1,5); a soma da o corte remoto. Pesos ajustados (minimos quadrados
+//  nao negativos, com suavidade entre secoes vizinhas) as curvas medias da GE (folha ET-T818, Eb 250 V):
+//  gm x Vg1 e Ip x Vg1 com tela em 50 / 75 / 100 / 125 V, mais as ancoras da RCA (Ip(-3 V) = 9,2 mA,
+//  gm(-3 V) = 2,0 mS, gm(-35 V) = 10 uS). A mesma tabela com a lei de tela (Vg2/100)^1,5 * I(Vg1*100/Vg2)
+//  reproduz as quatro curvas de tela (erro tipico de gm < 5 % entre 10 uS e 2 mS). A distribuicao suave
+//  evita o "serrilhado" de gm que poucas secoes davam (curvatura irregular = H3 irregular com o GR).
+//  Pre-tabelada (Hermite).
 // ---------------------------------------------------------------------------
 struct TubeTable
 {
-    static constexpr int    kSections = 9;
-    // ultima secao em 39 V: gm(-35 V) = 10 uS como na folha da RCA (com 41 V dava 12 uS)
-    static constexpr double kVc[kSections] = { 3.2, 5.0, 7.5, 10.5, 14.0, 19.0, 25.0, 32.0, 39.0 };
-    static constexpr double kA [kSections] = { 3.950812e-04, 1.891048e-04, 1.692438e-04, 8.183948e-05,
-                                               5.275156e-05, 2.062727e-05, 7.812141e-06, 7.263121e-07,
-                                               3.339777e-06 };
+    static constexpr int    kSections = 27;
+    static constexpr double kVc[kSections] = { 2.2553, 2.5587, 2.9028, 3.2933, 3.7362, 4.2387, 4.8089, 5.4557, 6.1895,
+                                         7.0220, 7.9664, 9.0379, 10.2536, 11.6327, 13.1973, 14.9724, 16.9862, 19.2709,
+                                         21.8629, 24.8035, 28.1396, 31.9245, 36.2184, 41.0899, 46.6166, 52.8866, 60.0000 };
+    static constexpr double kA [kSections] = { 6.791706e-07, 1.250578e-05, 3.004283e-05, 4.645351e-05, 5.838012e-05, 6.563596e-05,
+                                         6.934686e-05, 7.053666e-05, 6.965386e-05, 6.674531e-05, 6.183668e-05, 5.522506e-05,
+                                         4.520876e-05, 3.174975e-05, 2.201210e-05, 1.521337e-05, 1.047241e-05, 7.013055e-06,
+                                         4.399325e-06, 2.612022e-06, 1.646396e-06, 1.889390e-06, 5.938848e-07, 3.662776e-07,
+                                         3.821057e-07, 4.092387e-07, 4.337499e-07 };
     static constexpr double kKnee = 1.0;   // suavidade do joelho (V)
 
     static constexpr double vMin = -90.0, vMax = 3.0, h = 0.05;
