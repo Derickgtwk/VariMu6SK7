@@ -673,9 +673,9 @@ void StepKnob::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDe
 
 //==============================================================================
 PanelButton::PanelButton (juce::RangedAudioParameter& param, juce::String textOff, juce::String textOn, bool hasLamp,
-                          juce::Colour lampColour)
-    : attachment (param, [this] (float v) { on = v > 0.5f; repaint(); }),
-      offText (std::move (textOff)), onText (std::move (textOn)), lamp (hasLamp), lampOn (lampColour)
+                          juce::Colour lampColour, bool invert)
+    : attachment (param, [this] (float v) { on = inverted ? v < 0.5f : v > 0.5f; repaint(); }),
+      offText (std::move (textOff)), onText (std::move (textOn)), lamp (hasLamp), inverted (invert), lampOn (lampColour)
 {
     attachment.sendInitialUpdate();
     setMouseCursor (juce::MouseCursor::PointingHandCursor);
@@ -683,7 +683,8 @@ PanelButton::PanelButton (juce::RangedAudioParameter& param, juce::String textOf
 
 void PanelButton::mouseDown (const juce::MouseEvent&)
 {
-    attachment.setValueAsCompleteGesture (on ? 0.0f : 1.0f);
+    const bool next = ! on;
+    attachment.setValueAsCompleteGesture ((next != inverted) ? 1.0f : 0.0f);
 }
 
 void PanelButton::paint (juce::Graphics& g)
@@ -736,6 +737,18 @@ void PanelButton::paint (juce::Graphics& g)
         g.setGradientFill (blk);
         g.fillEllipse (on ? lens.reduced (1.5f) : lens);
     }
+    if (lamp)
+    {
+        // lente facetada (joia), como as lampadas piloto de painel
+        g.setColour (juce::Colours::black.withAlpha (on ? 0.18f : 0.3f));
+        const auto lc = lens.getCentre();
+        for (int i = 0; i < 8; ++i)
+        {
+            const float a = (float) i * juce::MathConstants<float>::twoPi / 8.0f;
+            g.drawLine ({ polar (lc, lens.getWidth() * 0.2f, a), polar (lc, lens.getWidth() * 0.5f, a) }, 0.6f);
+        }
+        g.drawEllipse (lens.reduced (lens.getWidth() * 0.3f), 0.6f);
+    }
     g.setColour (juce::Colours::black.withAlpha (0.7f));
     g.drawEllipse (lens, 1.0f);
     g.setColour (juce::Colours::white.withAlpha (0.35f));
@@ -746,7 +759,7 @@ void PanelButton::paint (juce::Graphics& g)
 VariMuEditor::VariMuEditor (VariMuAudioProcessor& p)
     : juce::AudioProcessorEditor (&p), proc (p), meter (p.grDb),
       timeKnob (*p.apvts.getParameter ("mode"), *p.apvts.getParameter ("bal")),
-      bypassButton (*p.apvts.getParameter ("bypass"), "BYPASS", "BYPASS", true, juce::Colour (0xffffd84a))
+      powerButton (*p.apvts.getParameter ("bypass"), "POWER", "POWER", true, juce::Colour (0xffff9a3c), true)
 {
     auto setup = [this] (juce::Slider& s, const juce::String& name, const juce::String& plate, const juce::String& suffix, int decimals)
     {
@@ -778,7 +791,7 @@ VariMuEditor::VariMuEditor (VariMuAudioProcessor& p)
 
     addAndMakeVisible (meter);
     addAndMakeVisible (timeKnob);
-    addAndMakeVisible (bypassButton);
+    addAndMakeVisible (powerButton);
     setSize (800, 450);
 }
 
@@ -843,46 +856,6 @@ namespace
         g.drawRoundedRectangle (r, 4.0f, 0.8f);
     }
 
-    // lampada piloto (sempre acesa, como a de "power" do painel): espelha o BYPASS do outro lado
-    void drawPilotLamp (juce::Graphics& g, juce::Point<float> centre)
-    {
-        drawTape (g, juce::Rectangle<float> (84.0f, 18.0f).withCentre (centre.translated (0.0f, -28.0f)), "power", -0.006f);
-        const float d = 46.0f;
-        auto btn = juce::Rectangle<float> (d, d).withCentre (centre.translated (0.0f, 12.0f));
-        const juce::Colour lamp (0xffff9a3c);
-        softShadowEllipse (g, btn, 0.5f, 6, { 1, 3 });
-        juce::ColourGradient halo (lamp.withAlpha (0.30f), btn.getCentreX(), btn.getCentreY(),
-                                   lamp.withAlpha (0.0f), btn.getCentreX() + d * 0.85f, btn.getCentreY(), true);
-        g.setGradientFill (halo);
-        g.fillEllipse (btn.expanded (d * 0.35f));
-        juce::ColourGradient chrome (juce::Colour (0xfff4f4f0), btn.getX(), btn.getY(), juce::Colour (0xff5e5e5a), btn.getRight(), btn.getBottom(), false);
-        chrome.addColour (0.45, juce::Colour (0xffb8b8b2));
-        chrome.addColour (0.55, juce::Colour (0xff8a8a85));
-        g.setGradientFill (chrome);
-        g.fillEllipse (btn);
-        g.setColour (juce::Colours::black.withAlpha (0.45f));
-        g.drawEllipse (btn, 0.8f);
-        // lente facetada (joia) acesa
-        auto lens = btn.reduced (d * 0.17f);
-        juce::ColourGradient lit (juce::Colours::white.interpolatedWith (lamp, 0.35f), lens.getCentreX(), lens.getCentreY(),
-                                  lamp.darker (0.4f), lens.getX(), lens.getY(), true);
-        lit.addColour (0.45, lamp.brighter (0.25f));
-        g.setGradientFill (lit);
-        g.fillEllipse (lens);
-        g.setColour (juce::Colours::black.withAlpha (0.18f));
-        const auto lc = lens.getCentre();
-        for (int i = 0; i < 8; ++i)
-        {
-            const float a = (float) i * juce::MathConstants<float>::twoPi / 8.0f;
-            g.drawLine ({ polar (lc, lens.getWidth() * 0.2f, a), polar (lc, lens.getWidth() * 0.5f, a) }, 0.6f);
-        }
-        g.drawEllipse (lens.reduced (lens.getWidth() * 0.3f), 0.6f);
-        g.setColour (juce::Colours::black.withAlpha (0.7f));
-        g.drawEllipse (lens, 1.0f);
-        g.setColour (juce::Colours::white.withAlpha (0.4f));
-        g.fillEllipse (lens.withSizeKeepingCentre (lens.getWidth() * 0.35f, lens.getHeight() * 0.2f).translated (-lens.getWidth() * 0.12f, -lens.getHeight() * 0.22f));
-    }
-
     void drawBadge (juce::Graphics& g, juce::Point<float> c, float r)
     {
         softShadowEllipse (g, { c.x - r, c.y - r, 2 * r, 2 * r }, 0.45f, 5, { 1, 3 });
@@ -926,7 +899,6 @@ void VariMuEditor::paint (juce::Graphics& g)
         drawHinge (bg, 510.0f, 700.0f, kSeamY + 12.0f);
 
         drawBadge (bg, { 118.0f, 62.0f }, 19.0f);
-        drawPilotLamp (bg, { 118.0f, 150.0f });
         drawBadge (bg, { 682.0f, 62.0f }, 19.0f);
 
         for (int i = 0; i < 4; ++i)
@@ -975,6 +947,6 @@ void VariMuEditor::resized()
     timeKnob.setBounds  (knob (2));
     outSlider.setBounds (knob (3));
 
-    // BYPASS a direita do medidor, sob o emblema (a esquerda fica a lampada piloto, desenhada no fundo)
-    bypassButton.setBounds (juce::Rectangle<int> (92, 76).withCentre ({ 682, 150 }));
+    // POWER a esquerda do medidor, sob o emblema: acesa = processando, apagada = bypass
+    powerButton.setBounds (juce::Rectangle<int> (92, 76).withCentre ({ 118, 150 }));
 }

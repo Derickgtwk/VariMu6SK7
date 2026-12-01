@@ -1,4 +1,4 @@
-// Renderiza o editor para PNG (offscreen) para conferir o visual: ./snapshot saida.png [input_dB] [threshold_dBFS]
+// Renderiza o editor para PNG (offscreen) para conferir o visual: ./snapshot saida.png [input_dB] [threshold_dBFS] [bypass 0/1]
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include <cstdio>
@@ -13,6 +13,7 @@ int main (int argc, char** argv)
     auto setParam = [&] (const char* id, float v) { auto* prm = p.apvts.getParameter (id); prm->setValueNotifyingHost (prm->convertTo0to1 (v)); };
     setParam ("input", argc > 2 ? (float) std::atof (argv[2]) : 12.0f);
     setParam ("threshold", argc > 3 ? (float) std::atof (argv[3]) : -12.0f);
+    if (argc > 4) setParam ("bypass", (float) std::atof (argv[4]));
 
     juce::AudioBuffer<float> buf (2, 512);
     juce::MidiBuffer midi;

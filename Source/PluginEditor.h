@@ -63,19 +63,20 @@ private:
 };
 
 //==============================================================================
-// Botao de painel: fita de rotulo + botao redondo com lampada
+// Botao de painel: fita de rotulo + botao redondo com lampada.
+// invert = true: a lampada acende com o parametro em 0 (POWER: aceso = efeito ligado, apagado = bypass).
 class PanelButton : public juce::Component
 {
 public:
     PanelButton (juce::RangedAudioParameter& param, juce::String textOff, juce::String textOn, bool hasLamp,
-                 juce::Colour lampColour = juce::Colour (0xffffc266));
+                 juce::Colour lampColour = juce::Colour (0xffffc266), bool invert = false);
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
 
 private:
     juce::ParameterAttachment attachment;
     juce::String offText, onText;
-    bool lamp = false, on = false;
+    bool lamp = false, on = false, inverted = false;
     juce::Colour lampOn;
 };
 
@@ -96,7 +97,7 @@ private:
     KnobLookAndFeel lnf;
     VuMeter meter;
     StepKnob timeKnob;
-    PanelButton bypassButton;
+    PanelButton powerButton;          // POWER: lampada acesa = processando; apagada = bypass (parametro "bypass")
     juce::Slider inSlider, thrSlider, outSlider, satSlider;
     std::unique_ptr<SliderAttachment> inAtt, thrAtt, outAtt, satAtt;
     juce::Image background;              // painel renderizado na resolucao fisica da tela
