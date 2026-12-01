@@ -1,7 +1,7 @@
 # Vari-Mu 6SK7
 
 Compressor vari-mu minimalista: **3 knobs (Input / Threshold / Output) + trimpot de Grid Drive +
-knob de passos TIME (com OFF) + botão BYPASS + 1 VU de redução de ganho**.
+knob de passos TIME (com OFF) + botão POWER + 1 VU de redução de ganho**.
 Modelo "folha em branco" inspirado no RCA BA-6A: amplificadores, transformadores e NFB são **ideais**
 (ganho unitário, sem cor). Todo o caráter vem do que reduz o ganho.
 
@@ -33,7 +33,7 @@ Modelo "folha em branco" inspirado no RCA BA-6A: amplificadores, transformadores
 * **Output** −24…+24 dB: ganho depois do detector.
 * **Chave de tempo**: BA-6A single / BA-6A dual / BA-5A auto (na GUI; para o host: RCA BA-6A single / RCA BA-6A dual / GE BA-5A auto).
 * **TIME** (knob de passos SINGLE / DUAL / BA-5A / **OFF**): os três primeiros passos escolhem a constante de tempo; **OFF** é o antigo BAL-LIM em BAL, compressão desligada, como no BA-6A. Só o **sidechain** é cortado (detector desligado do controle; a tensão de AGC cai a zero com rampa de ~8 ms, sem estalo). A célula de **6SK7 continua no caminho do sinal**, em repouso (bias −3 V, ganho de sinal pequeno unitário), com Grid Drive, descasamento e todo o resto; o VU vai a 0. Voltar para um dos outros passos = **LIM**, compressão normal; ao voltar, o attack parte do zero. Medido: com sinal +15 dB acima do verge, BAL devolve a saída ao nível de entrada (GR 0,00 dB, +0,1 dB de curvatura da 6SK7).
-* **BYPASS** (botão com lâmpada amarela, também é o bypass do host): sinal seco atrasado pela mesma latência do oversampling (49 amostras a 2x) e crossfade de 10 ms, sem estalo nem deslocamento de fase.
+* **POWER** (lâmpada âmbar à esquerda do VU, também é o bypass do host): acesa = efeito ligado; apagada = bypass. No bypass, sinal seco atrasado pela mesma latência do oversampling (49 amostras a 2x) e crossfade de 10 ms, sem estalo nem deslocamento de fase.
 * **Painel**: visual de painel de broadcast em olive drab martelado com medidor iluminado (escala 20..0 dB), knobs pretos sobre placas de latão e fitas de rótulo. Os parâmetros do host continuam os mesmos (`mode` + `bal`), então sessões antigas abrem na posição certa.
 * **Resposta plana**: os DC blocks (acoplamento ideal) foram de 5 Hz para 1 Hz. Antes: −0,27 dB em 20 Hz. Agora o processador completo fica dentro de ±0,1 dB de 10 Hz a 20 kHz (`test/freq_test.cpp`).
 * **VU**: redução de ganho 0–30 dB (escala simétrica do medidor do BA-6A, com CHECK e HEATER), balística VU (2ª ordem, 300 ms). O ponteiro **repousa à direita (0 dB) e anda para trás** (esquerda) conforme a redução aumenta; a zona vermelha (15–20 dB) fica à esquerda. Moldura e mostrador com cantos arredondados.

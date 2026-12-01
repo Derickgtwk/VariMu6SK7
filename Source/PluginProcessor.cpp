@@ -174,7 +174,8 @@ void VariMuAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         }
     }
 
-    grDb.store ((float) core.gainReductionDb());
+    // POWER apagada (bypass): o medidor volta ao repouso, como um aparelho desligado
+    grDb.store (bypassParam->load() > 0.5f ? 0.0f : (float) core.gainReductionDb());
 }
 
 juce::AudioProcessorEditor* VariMuAudioProcessor::createEditor()
